@@ -1,0 +1,572 @@
+@page "/admin/tables"
+@layout AdminLayout
+@inject HttpClient Http
+
+<PageTitle>Table Management - OrderFlow</PageTitle>
+
+<div class="table-management-container">
+    <div class="page-header">
+        <h1>Table Management</h1>
+        <button class="add-btn" @onclick="ShowAddModal">
+            <span>+</span> Add Table
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading tables...</div>
+    }
+    else if (tables != null && tables.Any())
+    {
+        <div class="tables-grid">
+            @foreach (var table in tables)
+            {
+                <div class="table-card @(!table.IsActive ? "inactive" : "")">
+                    <div class="table-header">
+                        <span class="table-number">Table @table.TableNumber</span>
+                        <span class="table-status @GetStatusClass(table.Status)">@table.Status</span>
+                    </div>
+                    <div class="table-details">
+                        <div class="detail-item">
+                            <span class="detail-icon">👥</span>
+                            <span class="detail-label">Capacity: @table.Capacity</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-icon">@(!table.IsActive ? "🔒" : "✅")</span>
+                            <span class="detail-label">@(!table.IsActive ? "Inactive" : "Active")</span>
+                        </div>
+                    </div>
+                    <div class="table-actions">
+                        <button class="action-btn edit-btn" @onclick="() => EditTable(table)">Edit</button>
+                        <button class="action-btn @(table.IsActive ? "deactivate-btn" : "activate-btn")" @onclick="() => ToggleTableStatus(table)">
+                            @(table.IsActive ? "Deactivate" : "Activate")
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <span class="empty-icon">🪑</span>
+            <p>No tables found</p>
+            <button class="add-btn" @onclick="ShowAddModal">Add First Table</button>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="HideModal">
+        <div class="modal-content" @onclick:stopPropagation>
+            <h2>@(editingTable == null ? "Add Table" : "Edit Table")</h2>
+            
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            @if (editingTable != null)
+            {
+                <div class="form-group">
+                    <label>Table Number</label>
+                    <input type="text" value="@editingTable.TableNumber" disabled />
+                </div>
+            }
+            else
+            {
+                <div class="form-group">
+                    <label>Table Number *</label>
+                    <input type="text" @bind="formData.TableNumber" placeholder="Enter table number" />
+                </div>
+            }
+
+            <div class="form-group">
+                <label>Capacity *</label>
+                <input type="number" @bind="formData.Capacity" placeholder="Enter capacity" />
+            </div>
+
+            <div class="form-group">
+                <label>Active</label>
+                <input type="checkbox" @bind="formData.IsActive" />
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="HideModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveTable" disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "Save")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<TableDto> tables = new();
+    private bool loading = true;
+    private bool showModal = false;
+    private bool isSaving = false;
+    private string? errorMessage;
+    private TableDto? editingTable;
+
+    private TableFormData formData = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadTables();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadTables()
+    {
+        tables = await Http.GetFromJsonAsync<List<TableDto>>("api/tables") ?? new();
+    }
+
+    private void ShowAddModal()
+    {
+        editingTable = null;
+        formData = new TableFormData();
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private void EditTable(TableDto table)
+    {
+        editingTable = table;
+        formData = new TableFormData
+        {
+            TableNumber = table.TableNumber,
+            Capacity = table.Capacity,
+            IsActive = table.IsActive
+        };
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private async Task SaveTable()
+    {
+        if (string.IsNullOrWhiteSpace(formData.TableNumber) || formData.Capacity <= 0)
+        {
+            errorMessage = "Please fill in all required fields";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            if (editingTable == null)
+            {
+                await Http.PostAsJsonAsync("api/tables", formData);
+            }
+            else
+            {
+                await Http.PutAsJsonAsync($"api/tables/{editingTable.TableNumber}", new UpdateTableDto
+                {
+                    Capacity = formData.Capacity,
+                    IsActive = formData.IsActive
+                });
+            }
+
+            await LoadTables();
+            HideModal();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to save table: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleTableStatus(TableDto table)
+    {
+        try
+        {
+            await Http.PutAsJsonAsync($"api/tables/{table.TableNumber}", new UpdateTableDto
+            {
+                Capacity = table.Capacity,
+                IsActive = !table.IsActive
+            });
+
+            await LoadTables();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to update table: {ex.Message}";
+        }
+    }
+
+    private void HideModal()
+    {
+        showModal = false;
+        editingTable = null;
+        formData = new();
+    }
+
+    private string GetStatusClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "available" => "status-available",
+            "occupied" => "status-occupied",
+            _ => "status-default"
+        };
+    }
+
+    public class TableDto
+    {
+        public int Id { get; set; }
+        public string TableNumber { get; set; } = string.Empty;
+        public int Capacity { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+    }
+
+    public class TableFormData
+    {
+        public string TableNumber { get; set; } = string.Empty;
+        public int Capacity { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
+    public class UpdateTableDto
+    {
+        public int Capacity { get; set; }
+        public bool IsActive { get; set; }
+    }
+}
+
+<style>
+    .table-management-container {
+        max-width: 1400px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+    }
+
+    .page-header h1 {
+        font-size: 36px;
+        font-weight: 900;
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .add-btn {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 14px 24px;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .add-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69, 0.4);
+    }
+
+    .add-btn span {
+        font-size: 20px;
+        font-weight: 800;
+    }
+
+    .loading {
+        text-align: center;
+        padding: 60px 20px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .tables-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 24px;
+    }
+
+    .table-card {
+        background: #ffffff;
+        padding: 24px;
+        border-radius: 16px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+        transition: all 0.3s ease;
+    }
+
+    .table-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 25px rgba(40, 167, 69, 0.2);
+    }
+
+    .table-card.inactive {
+        opacity: 0.6;
+        border-color: #ccc;
+    }
+
+    .table-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .table-number {
+        font-size: 20px;
+        font-weight: 700;
+        color: #222;
+    }
+
+    .table-status {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .status-available {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .status-occupied {
+        background: #cce5ff;
+        color: #004085;
+    }
+
+    .table-details {
+        margin-bottom: 20px;
+    }
+
+    .detail-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+
+    .detail-icon {
+        font-size: 18px;
+    }
+
+    .detail-label {
+        font-size: 14px;
+        color: #666;
+        font-weight: 500;
+    }
+
+    .table-actions {
+        display: flex;
+        gap: 12px;
+    }
+
+    .action-btn {
+        flex: 1;
+        padding: 10px;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .edit-btn {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .edit-btn:hover {
+        background: #d4edda;
+    }
+
+    .deactivate-btn {
+        background: #fee;
+        color: #c33;
+    }
+
+    .deactivate-btn:hover {
+        background: #fcc;
+    }
+
+    .activate-btn {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .activate-btn:hover {
+        background: #c3e6cb;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 80px 20px;
+        color: #666;
+    }
+
+    .empty-icon {
+        font-size: 64px;
+        margin-bottom: 16px;
+    }
+
+    .empty-state p {
+        font-size: 18px;
+        margin-bottom: 24px;
+    }
+
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .modal-content {
+        background: #ffffff;
+        padding: 32px;
+        border-radius: 16px;
+        max-width: 400px;
+        width: 90%;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .modal-content h2 {
+        font-size: 24px;
+        font-weight: 700;
+        margin: 0 0 24px 0;
+        color: #222;
+    }
+
+    .error-message {
+        background: #fee;
+        color: #c33;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #222;
+        font-size: 14px;
+    }
+
+    .form-group input {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 15px;
+        transition: all 0.3s ease;
+    }
+
+    .form-group input:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .form-group input:disabled {
+        background: #f8f9fa;
+        cursor: not-allowed;
+    }
+
+    .modal-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+    }
+
+    .btn {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-secondary {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .btn-secondary:hover {
+        background: #d4edda;
+    }
+
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    @@media (max-width: 1024px) {
+        .tables-grid {
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        }
+    }
+
+    @@media (max-width: 768px) {
+        .page-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .tables-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>

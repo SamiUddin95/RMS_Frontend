@@ -1,0 +1,53 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "D:\\Personal\\ORM\\RMS\\RMS_Frontend\\RestaurantManagementFrontend\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{DAA4B895-C0B8-1506-5C24-A272B92452C8}|ORM.Frontend.csproj|d:\\personal\\orm\\rms\\rms_frontend\\restaurantmanagementfrontend\\pages\\admin\\reports.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{DAA4B895-C0B8-1506-5C24-A272B92452C8}|ORM.Frontend.csproj|solutionrelative:pages\\admin\\reports.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DAA4B895-C0B8-1506-5C24-A272B92452C8}|ORM.Frontend.csproj|d:\\personal\\orm\\rms\\rms_frontend\\restaurantmanagementfrontend\\pages\\admin\\reviewdashboard.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{DAA4B895-C0B8-1506-5C24-A272B92452C8}|ORM.Frontend.csproj|solutionrelative:pages\\admin\\reviewdashboard.razor||{40D31677-CBC0-4297-A9EF-89D907823A98}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "Reports.razor",
+              "DocumentMoniker": "D:\\Personal\\ORM\\RMS\\RMS_Frontend\\RestaurantManagementFrontend\\Pages\\Admin\\Reports.razor",
+              "RelativeDocumentMoniker": "Pages\\Admin\\Reports.razor",
+              "ToolTip": "D:\\Personal\\ORM\\RMS\\RMS_Frontend\\RestaurantManagementFrontend\\Pages\\Admin\\Reports.razor",
+              "RelativeToolTip": "Pages\\Admin\\Reports.razor",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABEAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000759|",
+              "WhenOpened": "2026-07-03T18:58:49.394Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "ReviewDashboard.razor",
+              "DocumentMoniker": "D:\\Personal\\ORM\\RMS\\RMS_Frontend\\RestaurantManagementFrontend\\Pages\\Admin\\ReviewDashboard.razor",
+              "RelativeDocumentMoniker": "Pages\\Admin\\ReviewDashboard.razor",
+              "ToolTip": "D:\\Personal\\ORM\\RMS\\RMS_Frontend\\RestaurantManagementFrontend\\Pages\\Admin\\ReviewDashboard.razor",
+              "RelativeToolTip": "Pages\\Admin\\ReviewDashboard.razor",
+              "ViewState": "AgIAAAYAAAAAAAAAAADgvxoAAAA3AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000759|",
+              "WhenOpened": "2026-07-03T15:20:58.428Z"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

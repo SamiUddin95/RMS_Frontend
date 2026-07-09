@@ -1,0 +1,595 @@
+@page "/admin/users"
+@layout AdminLayout
+@inject HttpClient Http
+
+<PageTitle>User Management - OrderFlow</PageTitle>
+
+<div class="user-management-container">
+    <div class="page-header">
+        <h1>User Management</h1>
+        <button class="add-btn" @onclick="ShowAddModal">
+            <span>+</span> Add User
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading users...</div>
+    }
+    else if (users != null && users.Any())
+    {
+        <div class="users-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Full Name</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in users)
+                    {
+                        <tr class="@(!user.IsActive ? "inactive" : "")">
+                            <td>@user.Username</td>
+                            <td>@user.FullName</td>
+                            <td><span class="role-badge @GetRoleClass(user.Role)">@user.Role</span></td>
+                            <td><span class="status-badge @(user.IsActive ? "active" : "inactive")">@(user.IsActive ? "Active" : "Inactive")</span></td>
+                            <td>@user.CreatedAt.ToString("MMM dd, yyyy")</td>
+                            <td>
+                                <button class="action-btn edit-btn" @onclick="() => EditUser(user)">Edit</button>
+                                <button class="action-btn @(user.IsActive ? "deactivate-btn" : "activate-btn")" @onclick="() => ToggleUserStatus(user)">
+                                    @(user.IsActive ? "Deactivate" : "Activate")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <span class="empty-icon">👥</span>
+            <p>No users found</p>
+            <button class="add-btn" @onclick="ShowAddModal">Add First User</button>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="HideModal">
+        <div class="modal-content" @onclick:stopPropagation>
+            <h2>@(editingUser == null ? "Add User" : "Edit User")</h2>
+            
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <div class="form-group">
+                <label>Username *</label>
+                <input type="text" @bind="formData.Username" placeholder="Enter username" />
+            </div>
+
+            <div class="form-group">
+                <label>Full Name *</label>
+                <input type="text" @bind="formData.FullName" placeholder="Enter full name" />
+            </div>
+
+            @if (editingUser == null)
+            {
+                <div class="form-group">
+                    <label>Password *</label>
+                    <input type="password" @bind="formData.Password" placeholder="Enter password" />
+                </div>
+            }
+            else
+            {
+                <div class="form-group">
+                    <label>New Password (leave blank to keep current)</label>
+                    <input type="password" @bind="formData.Password" placeholder="Enter new password" />
+                </div>
+            }
+
+            <div class="form-group">
+                <label>Role *</label>
+                <select @bind="formData.Role">
+                    <option value="">Select role</option>
+                    <option value="Admin">Admin</option>
+                    <option value="Chef">Chef</option>
+                    <option value="Waiter">Waiter</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Active</label>
+                <input type="checkbox" @bind="formData.IsActive" />
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="HideModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveUser" disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "Save")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<UserDto> users = new();
+    private bool loading = true;
+    private bool showModal = false;
+    private bool isSaving = false;
+    private string? errorMessage;
+    private UserDto? editingUser;
+
+    private UserFormData formData = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadUsers();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadUsers()
+    {
+        users = await Http.GetFromJsonAsync<List<UserDto>>("api/users") ?? new();
+    }
+
+    private void ShowAddModal()
+    {
+        editingUser = null;
+        formData = new UserFormData();
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private void EditUser(UserDto user)
+    {
+        editingUser = user;
+        formData = new UserFormData
+        {
+            Username = user.Username,
+            FullName = user.FullName,
+            Role = user.Role,
+            IsActive = user.IsActive
+        };
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private async Task SaveUser()
+    {
+        if (string.IsNullOrWhiteSpace(formData.Username) || 
+            string.IsNullOrWhiteSpace(formData.FullName) ||
+            string.IsNullOrWhiteSpace(formData.Role))
+        {
+            errorMessage = "Please fill in all required fields";
+            return;
+        }
+
+        if (editingUser == null && string.IsNullOrWhiteSpace(formData.Password))
+        {
+            errorMessage = "Password is required for new users";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            if (editingUser == null)
+            {
+                await Http.PostAsJsonAsync("api/users", formData);
+            }
+            else
+            {
+                await Http.PutAsJsonAsync($"api/users/{editingUser.Id}", formData);
+            }
+
+            await LoadUsers();
+            HideModal();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to save user: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleUserStatus(UserDto user)
+    {
+        try
+        {
+            await Http.PutAsJsonAsync($"api/users/{user.Id}", new UpdateUserDto
+            {
+                IsActive = !user.IsActive
+            });
+
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to update user: {ex.Message}";
+        }
+    }
+
+    private void HideModal()
+    {
+        showModal = false;
+        editingUser = null;
+        formData = new();
+    }
+
+    private string GetRoleClass(string role)
+    {
+        return role.ToLower() switch
+        {
+            "admin" => "role-admin",
+            "chef" => "role-chef",
+            "waiter" => "role-waiter",
+            _ => "role-default"
+        };
+    }
+
+    public class UserDto
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class UserFormData
+    {
+        public string Username { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public bool IsActive { get; set; }
+    }
+
+    public class UpdateUserDto
+    {
+        public bool IsActive { get; set; }
+    }
+}
+
+<style>
+    .user-management-container {
+        max-width: 1400px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+    }
+
+    .page-header h1 {
+        font-size: 36px;
+        font-weight: 900;
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .add-btn {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 14px 24px;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .add-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69, 0.4);
+    }
+
+    .add-btn span {
+        font-size: 20px;
+        font-weight: 800;
+    }
+
+    .loading {
+        text-align: center;
+        padding: 60px 20px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .users-table {
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+        overflow-x: auto;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th {
+        text-align: left;
+        padding: 16px;
+        font-weight: 600;
+        color: #666;
+        border-bottom: 2px solid #e6f4ea;
+        font-size: 14px;
+    }
+
+    td {
+        padding: 16px;
+        border-bottom: 1px solid #e6f4ea;
+        font-size: 15px;
+    }
+
+    tr:hover {
+        background: #f4fff7;
+    }
+
+    tr.inactive {
+        opacity: 0.6;
+    }
+
+    .role-badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .role-admin {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+    }
+
+    .role-chef {
+        background: linear-gradient(135deg, #ff6b6b, #ff8787);
+        color: white;
+    }
+
+    .role-waiter {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+    }
+
+    .status-badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .status-badge.active {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .status-badge.inactive {
+        background: #fee;
+        color: #c33;
+    }
+
+    .action-btn {
+        padding: 8px 16px;
+        border: none;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        margin-right: 8px;
+    }
+
+    .edit-btn {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .edit-btn:hover {
+        background: #d4edda;
+    }
+
+    .deactivate-btn {
+        background: #fee;
+        color: #c33;
+    }
+
+    .deactivate-btn:hover {
+        background: #fcc;
+    }
+
+    .activate-btn {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .activate-btn:hover {
+        background: #c3e6cb;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 80px 20px;
+        color: #666;
+    }
+
+    .empty-icon {
+        font-size: 64px;
+        margin-bottom: 16px;
+    }
+
+    .empty-state p {
+        font-size: 18px;
+        margin-bottom: 24px;
+    }
+
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .modal-content {
+        background: #ffffff;
+        padding: 32px;
+        border-radius: 16px;
+        max-width: 400px;
+        width: 90%;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .modal-content h2 {
+        font-size: 24px;
+        font-weight: 700;
+        margin: 0 0 24px 0;
+        color: #222;
+    }
+
+    .error-message {
+        background: #fee;
+        color: #c33;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #222;
+        font-size: 14px;
+    }
+
+    .form-group input,
+    .form-group select {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 15px;
+        transition: all 0.3s ease;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .modal-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+    }
+
+    .btn {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-secondary {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .btn-secondary:hover {
+        background: #d4edda;
+    }
+
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    @@media (max-width: 768px) {
+        .page-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .users-table {
+            padding: 16px;
+        }
+
+        th, td {
+            padding: 12px 8px;
+        }
+
+        .action-btn {
+            padding: 6px 12px;
+            font-size: 12px;
+            margin-right: 4px;
+        }
+    }
+</style>

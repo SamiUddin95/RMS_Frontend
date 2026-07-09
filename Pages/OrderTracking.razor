@@ -1,0 +1,552 @@
+@page "/order-status/{OrderId:int}"
+@using ORM.Frontend.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject OrderNotificationService NotificationService
+@inject ActiveOrderService ActiveOrder
+@inject CurrencyService CurrencyService
+@implements IAsyncDisposable
+
+<PageTitle>Order Status - OrderFlow</PageTitle>
+
+<div class="status-container">
+    @if (loading)
+    {
+        <div class="loading">Loading order...</div>
+    }
+    else if (order != null)
+    {
+        <div class="status-card">
+            <div class="status-header">
+                <h1>Order Status</h1>
+                <p class="order-number">Order #@order.OrderNumber</p>
+            </div>
+
+            @if (order.Status == OrderStatus.Cancelled)
+            {
+                <div class="cancelled-message">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="15" y1="9" x2="9" y2="15"/>
+                        <line x1="9" y1="9" x2="15" y2="15"/>
+                    </svg>
+                    <h2>Order Cancelled</h2>
+                    <p>This order has been cancelled</p>
+                </div>
+            }
+            else
+            {
+                <div class="status-timeline">
+                <div class="timeline-item @(GetStatusClass(OrderStatus.Pending))">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <h3>Order Placed</h3>
+                        <p>Your order has been received</p>
+                    </div>
+                </div>
+
+                <div class="timeline-item @(GetStatusClass(OrderStatus.Accepted))">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <h3>Accepted</h3>
+                        <p>Order accepted by chef</p>
+                    </div>
+                </div>
+
+                <div class="timeline-item @(GetStatusClass(OrderStatus.Preparing))">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <h3>Preparing</h3>
+                        <p>Your food is being prepared</p>
+                    </div>
+                </div>
+
+                <div class="timeline-item @(GetStatusClass(OrderStatus.Ready))">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <h3>Ready</h3>
+                        <p>Your order is ready!</p>
+                    </div>
+                </div>
+
+                <div class="timeline-item @(GetStatusClass(OrderStatus.Served))">
+                    <div class="timeline-dot"></div>
+                    <div class="timeline-content">
+                        <h3>Served</h3>
+                        <p>Enjoy your meal!</p>
+                    </div>
+                </div>
+            </div>
+            }
+
+            @if (order.Status != OrderStatus.Cancelled)
+            {
+            <div class="order-details">
+                <h2>Order Details</h2>
+                <div class="detail-row">
+                    <span>Customer:</span>
+                    <span>@order.CustomerName</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(order.TableNumber))
+                {
+                    <div class="detail-row">
+                        <span>Table:</span>
+                        <span>@order.TableNumber</span>
+                    </div>
+                }
+                <div class="detail-row">
+                    <span>Order Time:</span>
+                    <span>@order.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy hh:mm tt")</span>
+                </div>
+            </div>
+
+            <div class="order-items">
+                <h2>Items</h2>
+                @foreach (var item in order.OrderItems)
+                {
+                    <div class="order-item">
+                        <div class="item-name">
+                            <span class="quantity-badge">@item.Quantity×</span>
+                            @item.MenuItemName
+                        </div>
+                        <span class="item-price">@CurrencyService.FormatCurrency(item.TotalPrice)</span>
+                    </div>
+                }
+            </div>
+
+            <div class="order-total">
+                <div class="total-row">
+                    <span>Subtotal:</span>
+                    <span>@CurrencyService.FormatCurrency(order.TotalAmount)</span>
+                </div>
+                <div class="total-row">
+                    <span>Tax:</span>
+                    <span>@CurrencyService.FormatCurrency(order.TaxAmount)</span>
+                </div>
+                <div class="total-row grand">
+                    <span>Total:</span>
+                    <span>@CurrencyService.FormatCurrency(order.GrandTotal)</span>
+                </div>
+            </div>
+            }
+
+            @if (order.Status == OrderStatus.Completed || order.Status == OrderStatus.Served)
+            {
+                <button class="review-btn" @onclick="GoToReview">
+                    Leave a Review
+                </button>
+            }
+            else if (CanCancelOrder(order.Status))
+            {
+                <div class="action-buttons">
+                    <button class="cancel-btn" @onclick="CancelOrder">
+                        Cancel Order
+                    </button>
+                    <button class="home-btn" @onclick="GoHome">
+                        Back to Home
+                    </button>
+                </div>
+            }
+            else if (order.Status == OrderStatus.Cancelled)
+            {
+                <button class="home-btn" @onclick="GoHome">
+                    Back to Home
+                </button>
+            }
+            else
+            {
+                <button class="home-btn" @onclick="GoHome">
+                    Back to Home
+                </button>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="error">Order not found</div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int OrderId { get; set; }
+
+    private Order? order;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrder();
+        await InitializeSignalR();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadOrder();
+    }
+
+    private async Task LoadOrder()
+    {
+        order = await ApiService.GetOrderByIdAsync(OrderId);
+        loading = false;
+    }
+
+    private async Task InitializeSignalR()
+    {
+        try
+        {
+            NotificationService.OrderStatusChanged += OnOrderStatusChanged;
+            NotificationService.OrderUpdated += OnOrderUpdated;
+            await NotificationService.StartAsync("http://localhost:5236/hubs/order");
+            Console.WriteLine("SignalR connected successfully");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"SignalR connection failed: {ex.Message}");
+        }
+    }
+
+    private async void OnOrderStatusChanged(int orderId, OrderStatus status, string orderNumber)
+    {
+        if (orderId == OrderId && order != null)
+        {
+            Console.WriteLine($"Order status changed: {orderId} -> {status}");
+            order.Status = status;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async void OnOrderUpdated(int orderId, OrderStatus status, string orderNumber)
+    {
+        if (orderId == OrderId)
+        {
+            Console.WriteLine($"Order updated: {orderId} -> {status}");
+            await LoadOrder();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string GetStatusClass(OrderStatus status)
+    {
+        if (order == null) return "";
+        
+        if (order.Status == status)
+            return "active";
+        else if (order.Status > status)
+            return "completed";
+        else
+            return "";
+    }
+
+    private void GoToReview()
+    {
+        Navigation.NavigateTo($"/review/{OrderId}");
+    }
+
+    private void GoHome()
+    {
+        Navigation.NavigateTo("/");
+    }
+
+    private bool CanCancelOrder(OrderStatus status)
+    {
+        return status == OrderStatus.Pending || status == OrderStatus.Accepted;
+    }
+
+    private async Task CancelOrder()
+    {
+        if (order == null) return;
+
+        if (!await ApiService.CancelOrderAsync(order.Id))
+        {
+            Console.WriteLine("Failed to cancel order");
+            return;
+        }
+
+        await ActiveOrder.RemoveActiveOrderAsync(order.Id);
+
+        await LoadOrder();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        NotificationService.OrderStatusChanged -= OnOrderStatusChanged;
+        NotificationService.OrderUpdated -= OnOrderUpdated;
+        return ValueTask.CompletedTask;
+    }
+}
+
+<style>
+   .status-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 25px;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+}
+
+/* card */
+.status-card {
+    background: rgba(255,255,255,0.8);
+    backdrop-filter: blur(20px);
+    border-radius: 18px;
+    padding: 30px;
+    border: 1px solid rgba(40, 167, 69,0.2);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.05);
+}
+
+/* header */
+.status-header h1 {
+    font-size: 30px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #1e7e34, #7ed957);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.order-number {
+    color: #1e7e34;
+    font-weight: 600;
+}
+
+/* timeline */
+.timeline-item {
+    display: flex;
+    gap: 18px;
+    margin-bottom: 28px;
+    position: relative;
+    opacity: 0.4;
+}
+
+.timeline-item.active,
+.timeline-item.completed {
+    opacity: 1;
+}
+
+/* vertical line */
+.timeline-item:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 38px;
+    width: 2px;
+    height: calc(100% + 10px);
+    background: rgba(40, 167, 69,0.2);
+}
+
+.timeline-item.completed:not(:last-child)::before {
+    background: #28a745;
+}
+
+/* dot */
+.timeline-dot {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #d1fae5;
+    border: 4px solid white;
+    box-shadow: 0 0 0 2px #d1fae5;
+    z-index: 1;
+}
+
+/* active step */
+.timeline-item.active .timeline-dot {
+    background: #28a745;
+    box-shadow: 0 0 0 2px #28a745, 0 0 0 8px rgba(40, 167, 69,0.2);
+    animation: pulse-green 1.8s infinite;
+}
+
+/* completed */
+.timeline-item.completed .timeline-dot {
+    background: #1e7e34;
+    box-shadow: 0 0 0 2px #1e7e34;
+}
+
+/* animation */
+@@keyframes pulse-green {
+    0%, 100% {
+        box-shadow: 0 0 0 2px #28a745, 0 0 0 8px rgba(40, 167, 69,0.2);
+    }
+    50% {
+        box-shadow: 0 0 0 2px #28a745, 0 0 0 14px rgba(40, 167, 69,0.1);
+    }
+}
+
+/* timeline text */
+.timeline-content h3 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #166534;
+}
+
+.timeline-content p {
+    font-size: 14px;
+    color: #6b7280;
+}
+
+/* sections */
+.order-details,
+.order-items {
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid rgba(40, 167, 69,0.15);
+}
+
+.order-details h2,
+.order-items h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #166534;
+}
+
+/* rows */
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+}
+
+.detail-row span:first-child {
+    color: #6b7280;
+}
+
+.detail-row span:last-child {
+    color: #166534;
+    font-weight: 600;
+}
+
+/* items */
+.order-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(40, 167, 69,0.1);
+}
+
+.item-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #166534;
+}
+
+/* quantity */
+.quantity-badge {
+    background: #dcfce7;
+    color: #166534;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* price */
+.item-price {
+    color: #1e7e34;
+    font-weight: 700;
+}
+
+/* total */
+.total-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    color: #4b5563;
+}
+
+.total-row.grand {
+    border-top: 2px solid #1e7e34;
+    margin-top: 10px;
+    padding-top: 12px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #1e7e34;
+}
+
+/* buttons */
+.action-buttons {
+    display: flex;
+    gap: 12px;
+}
+
+.cancel-btn {
+    flex: 1;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    font-weight: 700;
+    background: linear-gradient(135deg, #dc3545, #e74c3c);
+    color: white;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.cancel-btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 25px rgba(220, 53, 69, 0.3);
+}
+
+.review-btn,
+.home-btn {
+    flex: 1;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    font-weight: 700;
+    background: linear-gradient(135deg, #1e7e34, #7ed957);
+    color: white;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.review-btn:hover,
+.home-btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 25px rgba(40, 167, 69,0.3);
+}
+
+/* loading */
+.loading,
+.error {
+    text-align: center;
+    padding: 40px;
+    color: #6b7280;
+}
+
+/* cancelled message */
+.cancelled-message {
+    text-align: center;
+    padding: 60px 20px;
+    color: #dc3545;
+}
+
+.cancelled-message svg {
+    width: 80px;
+    height: 80px;
+    margin-bottom: 20px;
+    color: #dc3545;
+}
+
+.cancelled-message h2 {
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 10px;
+    color: #dc3545;
+}
+
+.cancelled-message p {
+    font-size: 16px;
+    color: #6b7280;
+}
+
+/* mobile */
+@@media (max-width: 768px) {
+    .status-card {
+        padding: 20px;
+    }
+
+    .timeline-content h3 {
+        font-size: 15px;
+    }
+}
+</style>

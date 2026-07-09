@@ -1,0 +1,645 @@
+@page "/admin/menu"
+@layout AdminLayout
+@using ORM.Frontend.Services
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject CurrencyService CurrencyService
+@using Microsoft.AspNetCore.Components.Forms
+
+<PageTitle>Menu Management - OrderFlow</PageTitle>
+
+<div class="menu-management-container">
+    <div class="page-header">
+        <h1>Menu Management</h1>
+        <button class="add-btn" @onclick="ShowAddModal">
+            <span>+</span> Add New Item
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading menu items...</div>
+    }
+    else if (menuItems != null && menuItems.Any())
+    {
+        <div class="menu-items-grid">
+            @foreach (var item in menuItems)
+            {
+                <div class="menu-item-card">
+                    <div class="item-image">
+                        <img src="@item.ImageUrl" alt="@item.Name" onerror="this.src='https://via.placeholder.com/300x200?text=@item.Name'" />
+                    </div>
+                    <div class="item-details">
+                        <h3>@item.Name</h3>
+                        <p class="category">@item.Category</p>
+                        <p class="price">@CurrencyService.FormatCurrency(item.Price)</p>
+                        <p class="description">@item.Description</p>
+                        <p class="prep-time">⏱ @item.PreparationTimeMinutes min</p>
+                    </div>
+                    <div class="item-actions">
+                        <button class="action-btn edit-btn" @onclick="() => EditItem(item)">Edit</button>
+                        <button class="action-btn delete-btn" @onclick="() => DeleteItem(item)">Delete</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <span class="empty-icon">📋</span>
+            <p>No menu items found</p>
+            <button class="add-btn" @onclick="ShowAddModal">Add First Item</button>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal-overlay" @onclick="HideModal">
+        <div class="modal-content" @onclick:stopPropagation>
+            <h2>@(editingItem == null ? "Add Menu Item" : "Edit Menu Item")</h2>
+            
+            @if (errorMessage != null)
+            {
+                <div class="error-message">@errorMessage</div>
+            }
+
+            <div class="form-group">
+                <label>Name *</label>
+                <input type="text" @bind="formData.Name" placeholder="Enter item name" />
+            </div>
+
+            <div class="form-group">
+                <label>Category *</label>
+                <input type="text" @bind="formData.Category" placeholder="Enter category" />
+            </div>
+
+            <div class="form-group">
+                <label>Description</label>
+                <textarea @bind="formData.Description" placeholder="Enter description" rows="3"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label>Price *</label>
+                <input type="number" step="0.01" @bind="formData.Price" placeholder="Enter price" />
+            </div>
+
+            <div class="form-group">
+                <label>Preparation Time (minutes) *</label>
+                <input type="number" @bind="formData.PreparationTimeMinutes" placeholder="Enter prep time" />
+            </div>
+
+            <div class="form-group">
+                <label>Image</label>
+                <InputFile accept="image/*" OnChange="HandleImageUpload" style="width:100%;padding:8px;border:2px solid #e6f4ea;border-radius:8px;" />
+                @if (!string.IsNullOrEmpty(formData.ImageUrl))
+                {
+                    <div style="margin-top:10px;">
+                        <img src="@formData.ImageUrl" alt="Preview" style="max-width:100%;max-height:160px;border-radius:8px;object-fit:cover;border:2px solid #e6f4ea;" />
+                        <button type="button" style="display:block;margin-top:6px;background:none;border:none;color:#c33;cursor:pointer;font-size:13px;" @onclick="ClearImage">Remove image</button>
+                    </div>
+                }
+            </div>
+
+            <div class="form-group">
+                <label>Is Available</label>
+                <input type="checkbox" @bind="formData.IsAvailable" />
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="HideModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveItem" disabled="@isSaving">
+                    @(isSaving ? "Saving..." : "Save")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteModal)
+{
+    <div class="modal-overlay" @onclick="HideDeleteModal">
+        <div class="modal-content" @onclick:stopPropagation>
+            <div class="delete-icon">🗑️</div>
+            <h2>Delete Menu Item?</h2>
+            <p>Are you sure you want to delete "@itemToDelete?.Name"? This action cannot be undone.</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="HideDeleteModal">Cancel</button>
+                <button class="btn btn-danger" @onclick="ConfirmDelete" disabled="@isDeleting">
+                    @(isDeleting ? "Deleting..." : "Delete")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<MenuItemDto> menuItems = new();
+    private bool loading = true;
+    private bool showModal = false;
+    private bool showDeleteModal = false;
+    private bool isSaving = false;
+    private bool isDeleting = false;
+    private string? errorMessage;
+    private MenuItemDto? editingItem;
+    private MenuItemDto? itemToDelete;
+
+    private MenuItemFormData formData = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadMenuItems();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadMenuItems()
+    {
+        menuItems = await Http.GetFromJsonAsync<List<MenuItemDto>>("api/menuitems") ?? new();
+    }
+
+    private void ShowAddModal()
+    {
+        editingItem = null;
+        formData = new MenuItemFormData();
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private void EditItem(MenuItemDto item)
+    {
+        editingItem = item;
+        formData = new MenuItemFormData
+        {
+            Name = item.Name,
+            Category = item.Category,
+            Description = item.Description,
+            Price = item.Price,
+            PreparationTimeMinutes = item.PreparationTimeMinutes,
+            ImageUrl = item.ImageUrl,
+            IsAvailable = item.IsAvailable
+        };
+        errorMessage = null;
+        showModal = true;
+    }
+
+    private async Task SaveItem()
+    {
+        if (string.IsNullOrWhiteSpace(formData.Name) || formData.Price <= 0 || formData.PreparationTimeMinutes <= 0)
+        {
+            errorMessage = "Please fill in all required fields";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            if (editingItem == null)
+            {
+                await Http.PostAsJsonAsync("api/menuitems", formData);
+            }
+            else
+            {
+                await Http.PutAsJsonAsync($"api/menuitems/{editingItem.Id}", formData);
+            }
+
+            await LoadMenuItems();
+            HideModal();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to save item: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task HandleImageUpload(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+        try
+        {
+            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var ms = new System.IO.MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            var base64 = Convert.ToBase64String(bytes);
+            formData.ImageUrl = $"data:{file.ContentType};base64,{base64}";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Image upload failed: {ex.Message}";
+        }
+    }
+
+    private void ClearImage()
+    {
+        formData.ImageUrl = string.Empty;
+    }
+
+    private void HideModal()
+    {
+        showModal = false;
+        editingItem = null;
+        formData = new();
+    }
+
+    private void DeleteItem(MenuItemDto item)
+    {
+        itemToDelete = item;
+        showDeleteModal = true;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        isDeleting = true;
+
+        try
+        {
+            await Http.DeleteAsync($"api/menuitems/{itemToDelete!.Id}");
+            await LoadMenuItems();
+            HideDeleteModal();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to delete item: {ex.Message}";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
+    private void HideDeleteModal()
+    {
+        showDeleteModal = false;
+        itemToDelete = null;
+    }
+
+    public class MenuItemDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int PreparationTimeMinutes { get; set; }
+        public string ImageUrl { get; set; } = string.Empty;
+        public bool IsAvailable { get; set; }
+    }
+
+    public class MenuItemFormData
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int PreparationTimeMinutes { get; set; }
+        public string ImageUrl { get; set; } = string.Empty;
+        public bool IsAvailable { get; set; } = true;
+    }
+}
+
+<style>
+    .menu-management-container {
+        max-width: 1400px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+    }
+
+    .page-header h1 {
+        font-size: 36px;
+        font-weight: 900;
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .add-btn {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 14px 24px;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .add-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69, 0.4);
+    }
+
+    .add-btn span {
+        font-size: 20px;
+        font-weight: 800;
+    }
+
+    .loading {
+        text-align: center;
+        padding: 60px 20px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .menu-items-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 24px;
+    }
+
+    .menu-item-card {
+        background: #ffffff;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+        transition: all 0.3s ease;
+    }
+
+    .menu-item-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 25px rgba(40, 167, 69, 0.2);
+    }
+
+    .item-image {
+        width: 100%;
+        height: 200px;
+        overflow: hidden;
+        background: #f4fff7;
+    }
+
+    .item-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .item-details {
+        padding: 20px;
+    }
+
+    .item-details h3 {
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+        color: #222;
+    }
+
+    .category {
+        font-size: 12px;
+        color: #28a745;
+        font-weight: 600;
+        text-transform: uppercase;
+        margin-bottom: 8px;
+    }
+
+    .price {
+        font-size: 24px;
+        font-weight: 800;
+        color: #28a745;
+        margin-bottom: 8px;
+    }
+
+    .description {
+        font-size: 14px;
+        color: #666;
+        margin-bottom: 8px;
+        line-height: 1.5;
+    }
+
+    .prep-time {
+        font-size: 13px;
+        color: #888;
+        font-weight: 600;
+    }
+
+    .item-actions {
+        padding: 16px 20px;
+        border-top: 1px solid #e6f4ea;
+        display: flex;
+        gap: 12px;
+    }
+
+    .action-btn {
+        flex: 1;
+        padding: 10px;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .edit-btn {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .edit-btn:hover {
+        background: #d4edda;
+    }
+
+    .delete-btn {
+        background: #fee;
+        color: #c33;
+    }
+
+    .delete-btn:hover {
+        background: #fcc;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 80px 20px;
+        color: #666;
+    }
+
+    .empty-icon {
+        font-size: 64px;
+        margin-bottom: 16px;
+    }
+
+    .empty-state p {
+        font-size: 18px;
+        margin-bottom: 24px;
+    }
+
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .modal-content {
+        background: #ffffff;
+        padding: 32px;
+        border-radius: 16px;
+        max-width: 500px;
+        width: 90%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .modal-content h2 {
+        font-size: 24px;
+        font-weight: 700;
+        margin: 0 0 24px 0;
+        color: #222;
+    }
+
+    .error-message {
+        background: #fee;
+        color: #c33;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #222;
+        font-size: 14px;
+    }
+
+    .form-group input,
+    .form-group textarea {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 15px;
+        transition: all 0.3s ease;
+    }
+
+    .form-group input:focus,
+    .form-group textarea:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .modal-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+    }
+
+    .btn {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-secondary {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .btn-secondary:hover {
+        background: #d4edda;
+    }
+
+    .btn-danger {
+        background: #fee;
+        color: #c33;
+    }
+
+    .btn-danger:hover {
+        background: #fcc;
+    }
+
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .delete-icon {
+        font-size: 48px;
+        text-align: center;
+        margin-bottom: 16px;
+    }
+
+    .modal-content p {
+        font-size: 15px;
+        color: #666;
+        margin-bottom: 24px;
+    }
+
+    @@media (max-width: 1024px) {
+        .menu-items-grid {
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        }
+    }
+
+    @@media (max-width: 768px) {
+        .page-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .menu-items-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>

@@ -1,0 +1,475 @@
+@page "/review/{OrderId:int}"
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Leave a Review - OrderFlow</PageTitle>
+
+<div class="review-container">
+    @if (loading)
+    {
+        <div class="loading">Loading...</div>
+    }
+    else if (order != null)
+    {
+        <div class="review-card">
+            <div class="review-header">
+                <h1>How was your experience?</h1>
+                <p class="order-info">Order #@order.OrderNumber</p>
+            </div>
+
+            @if (submitted)
+            {
+                <div class="success-message">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                        <polyline points="22 4 12 14.01 9 11.01"/>
+                    </svg>
+                    <h2>Thank you for your feedback!</h2>
+                    <p>Your review has been submitted successfully.</p>
+                    <button class="home-btn" @onclick="GoHome">Back to Home</button>
+                </div>
+            }
+            else
+            {
+                <div class="rating-section">
+                    <label>Overall Experience</label>
+                    <div class="stars">
+                        @for (int i = 1; i <= 5; i++)
+                        {
+                            var starIndex = i;
+                            <button class="star @(starIndex <= rating ? "filled" : "")"
+                                    @onclick="() => SetRating(starIndex)">★</button>
+                        }
+                    </div>
+                    @if (rating > 0)
+                    {
+                        <p class="rating-text">@GetRatingText(rating)</p>
+                    }
+                </div>
+
+                <div class="sub-ratings">
+                    <div class="sub-rating-item">
+                        <div class="sub-rating-label">
+                            <span class="sub-icon">🍽️</span>
+                            <span>Food</span>
+                        </div>
+                        <div class="stars small">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                var starIndex = i;
+                                <button class="star @(starIndex <= foodRating ? "filled" : "")"
+                                        @onclick="() => foodRating = starIndex">★</button>
+                            }
+                        </div>
+                        @if (foodRating > 0)
+                        {
+                            <span class="sub-rating-text">@GetRatingText(foodRating)</span>
+                        }
+                    </div>
+
+                    <div class="sub-rating-item">
+                        <div class="sub-rating-label">
+                            <span class="sub-icon">🤝</span>
+                            <span>Service</span>
+                        </div>
+                        <div class="stars small">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                var starIndex = i;
+                                <button class="star @(starIndex <= serviceRating ? "filled" : "")"
+                                        @onclick="() => serviceRating = starIndex">★</button>
+                            }
+                        </div>
+                        @if (serviceRating > 0)
+                        {
+                            <span class="sub-rating-text">@GetRatingText(serviceRating)</span>
+                        }
+                    </div>
+
+                    <div class="sub-rating-item">
+                        <div class="sub-rating-label">
+                            <span class="sub-icon">✨</span>
+                            <span>Ambiance</span>
+                        </div>
+                        <div class="stars small">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                var starIndex = i;
+                                <button class="star @(starIndex <= ambianceRating ? "filled" : "")"
+                                        @onclick="() => ambianceRating = starIndex">★</button>
+                            }
+                        </div>
+                        @if (ambianceRating > 0)
+                        {
+                            <span class="sub-rating-text">@GetRatingText(ambianceRating)</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="comment-section">
+                    <label>Tell us more (Optional):</label>
+                    <textarea @bind="comment"
+                              placeholder="Share your thoughts about the food, service, or overall experience..."
+                              rows="4"></textarea>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    <div class="error-message">@errorMessage</div>
+                }
+
+                <div class="button-group">
+                    <button class="skip-btn" @onclick="GoHome">Skip</button>
+                    <button class="submit-btn" @onclick="SubmitReview"
+                            disabled="@(rating == 0 || foodRating == 0 || serviceRating == 0 || ambianceRating == 0 || isSubmitting)">
+                        @(isSubmitting ? "Submitting..." : "Submit Review")
+                    </button>
+                </div>
+                <p class="hint">All ratings are required to submit.</p>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="error">Order not found</div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int OrderId { get; set; }
+
+    private Order? order;
+    private int rating = 0;
+    private int foodRating = 0;
+    private int serviceRating = 0;
+    private int ambianceRating = 0;
+    private string comment = "";
+    private string errorMessage = "";
+    private bool loading = true;
+    private bool isSubmitting = false;
+    private bool submitted = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        order = await ApiService.GetOrderByIdAsync(OrderId);
+        loading = false;
+    }
+
+    private void SetRating(int value)
+    {
+        rating = value;
+        errorMessage = "";
+    }
+
+    private string GetRatingText(int value) => value switch
+    {
+        1 => "Poor",
+        2 => "Fair",
+        3 => "Good",
+        4 => "Very Good",
+        5 => "Excellent",
+        _ => ""
+    };
+
+    private async Task SubmitReview()
+    {
+        errorMessage = "";
+
+        if (rating == 0 || foodRating == 0 || serviceRating == 0 || ambianceRating == 0)
+        {
+            errorMessage = "Please provide all ratings";
+            return;
+        }
+
+        if (order == null) return;
+
+        isSubmitting = true;
+
+        try
+        {
+            var createReview = new CreateReview
+            {
+                OrderId = OrderId,
+                CustomerName = order.CustomerName,
+                Rating = rating,
+                FoodRating = foodRating,
+                ServiceRating = serviceRating,
+                AmbianceRating = ambianceRating,
+                Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim()
+            };
+
+            await ApiService.CreateReviewAsync(createReview);
+            submitted = true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to submit review: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private void GoHome()
+    {
+        Navigation.NavigateTo("/");
+    }
+}
+
+<style>
+    .review-container {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 20px;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .review-card {
+        background: rgba(255,255,255,0.9);
+        backdrop-filter: blur(20px);
+        border-radius: 18px;
+        padding: 36px;
+        width: 100%;
+        border: 1px solid rgba(40, 167, 69,0.2);
+        box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+    }
+
+    .review-header h1 {
+        font-size: 26px;
+        font-weight: 800;
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 4px;
+    }
+
+    .order-info {
+        color: #1e7e34;
+        font-weight: 600;
+        margin-bottom: 20px;
+    }
+
+    .rating-section {
+        text-align: center;
+        margin-bottom: 24px;
+    }
+
+    .rating-section label {
+        display: block;
+        font-size: 16px;
+        font-weight: 700;
+        color: #166534;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .stars {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        margin-bottom: 6px;
+    }
+
+    .star {
+        background: none;
+        border: none;
+        font-size: 42px;
+        cursor: pointer;
+        color: #d1fae5;
+        transition: all 0.2s ease;
+        line-height: 1;
+        padding: 0;
+    }
+
+    .star:hover { transform: scale(1.2); }
+
+    .star.filled {
+        color: #28a745;
+        text-shadow: 0 2px 8px rgba(40, 167, 69,0.4);
+    }
+
+    .rating-text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #1e7e34;
+        margin: 0;
+    }
+
+    /* Sub ratings */
+    .sub-ratings {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: rgba(40, 167, 69,0.05);
+        border: 1px solid rgba(40, 167, 69,0.15);
+        border-radius: 14px;
+        padding: 18px 20px;
+        margin-bottom: 22px;
+    }
+
+    .sub-rating-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .sub-rating-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100px;
+        font-weight: 600;
+        color: #166534;
+        font-size: 14px;
+        flex-shrink: 0;
+    }
+
+    .sub-icon { font-size: 18px; }
+
+    .stars.small .star {
+        font-size: 26px;
+    }
+
+    .sub-rating-text {
+        font-size: 12px;
+        font-weight: 600;
+        color: #1e7e34;
+        background: rgba(40, 167, 69,0.1);
+        padding: 2px 8px;
+        border-radius: 20px;
+    }
+
+    /* comment */
+    .comment-section label {
+        display: block;
+        color: #166534;
+        font-weight: 600;
+        margin-bottom: 8px;
+    }
+
+    .comment-section textarea {
+        width: 100%;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(40, 167, 69,0.25);
+        background: rgba(255,255,255,0.7);
+        font-size: 14px;
+        resize: vertical;
+        box-sizing: border-box;
+    }
+
+    .comment-section textarea:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69,0.1);
+    }
+
+    /* hint */
+    .hint {
+        text-align: center;
+        font-size: 12px;
+        color: #9ca3af;
+        margin-top: 8px;
+    }
+
+    /* error */
+    .error-message {
+        background: #fee2e2;
+        color: #b91c1c;
+        padding: 12px;
+        border-radius: 10px;
+        text-align: center;
+        margin-bottom: 12px;
+    }
+
+    /* buttons */
+    .button-group {
+        display: flex;
+        gap: 12px;
+        margin-top: 20px;
+    }
+
+    .skip-btn {
+        flex: 1;
+        background: #e6f4ea;
+        color: #374151;
+        border-radius: 10px;
+        padding: 14px;
+        font-weight: 600;
+        border: none;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+
+    .skip-btn:hover { background: #ddd; }
+
+    .submit-btn {
+        flex: 2;
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        color: white;
+        border-radius: 10px;
+        padding: 14px;
+        font-weight: 700;
+        border: none;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69,0.3);
+    }
+
+    .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* success */
+    .success-message { text-align: center; padding: 20px 0; }
+
+    .success-message svg {
+        width: 80px;
+        height: 80px;
+        color: #28a745;
+        animation: pop 0.6s ease;
+    }
+
+    @@keyframes pop {
+        0% { transform: scale(0); opacity: 0; }
+        80% { transform: scale(1.1); }
+        100% { transform: scale(1); opacity: 1; }
+    }
+
+    .success-message h2 { color: #166534; font-weight: 800; }
+    .success-message p { color: #4b5563; }
+
+    .home-btn {
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        color: white;
+        padding: 14px 36px;
+        border-radius: 10px;
+        border: none;
+        font-weight: 700;
+        cursor: pointer;
+        margin-top: 16px;
+        transition: all 0.3s;
+    }
+
+    .home-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69,0.3);
+    }
+
+    .loading, .error {
+        text-align: center;
+        font-size: 18px;
+        color: #6b7280;
+    }
+</style>
+

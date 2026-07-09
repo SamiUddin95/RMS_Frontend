@@ -1,0 +1,168 @@
+@inherits LayoutComponentBase
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<div class="app-container">
+
+    <!-- SIDEBAR (Fixed) - Only for Admin -->
+    @if (AuthState.Role == "Admin")
+    {
+        <NavMenu />
+    }
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content @(AuthState.Role == "Admin" ? "" : "no-sidebar")">
+
+        <!-- HEADER -->
+@*         <div class="top-bar">
+            <div class="top-actions">
+                <a href="https://learn.microsoft.com/aspnet/core/" target="_blank" class="about-btn">
+                    About
+                </a>
+            </div>
+        </div> *@
+
+        <!-- PAGE CONTENT -->
+        <div class="page-content">
+            @Body
+        </div>
+
+    </main>
+
+    <!-- FLOATING ACTIVE ORDER TRACKER - Only show on non-login pages -->
+    @if (!IsLoginPage())
+    {
+        <ActiveOrderWidget />
+    }
+</div>
+
+@code {
+    private bool IsLoginPage()
+    {
+        var currentPath = Navigation.ToBaseRelativePath(Navigation.Uri);
+        return currentPath.Contains("/login") || currentPath.StartsWith("login");
+    }
+}
+
+<style>
+    /* RESET */
+    body {
+        margin: 0;
+        font-family: 'Inter', 'Segoe UI', sans-serif;
+        background: #0f172a;
+    }
+
+    /* APP CONTAINER */
+    .app-container {
+        position: relative;
+    }
+
+    /* MAIN CONTENT */
+    .main-content {
+        margin-left: 280px;
+        padding: 30px 40px;
+        min-height: 100vh;
+        position: relative;
+        z-index: 1;
+    }
+
+    .main-content.no-sidebar {
+        margin-left: 0;
+    }
+
+        /* BACKGROUND EFFECT */
+        .main-content::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at top right, rgba(40, 167, 69,0.15), transparent 40%);
+            z-index: -1;
+        }
+
+    /* TOP BAR */
+    .top-bar {
+        position: sticky;
+        top: 20px;
+        z-index: 100;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 12px 20px;
+        margin-bottom: 30px;
+        border-radius: 18px;
+        background: rgba(255,255,255,0.08);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    /* ABOUT BUTTON */
+    .about-btn {
+        text-decoration: none;
+        font-weight: 600;
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        color: white;
+        box-shadow: 0 6px 20px rgba(40, 167, 69,0.4);
+        transition: all 0.25s ease;
+    }
+
+        .about-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(40, 167, 69,0.6);
+        }
+
+    /* PAGE CONTENT */
+    .page-content {
+        padding: 0;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    /* CARD DESIGN */
+    ::deep .card {
+        background: rgba(255,255,255,0.06);
+        backdrop-filter: blur(12px);
+        border-radius: 18px;
+        padding: 20px;
+        border: 1px solid rgba(255,255,255,0.08);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        transition: 0.3s ease;
+    }
+
+        ::deep .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+        }
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar {
+        width: 8px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: #28a745;
+        border-radius: 10px;
+    }
+
+    /* TABLET RESPONSIVE */
+    @@media (max-width: 1024px) {
+        .main-content {
+            margin-left: 260px;
+            padding: 25px 30px;
+        }
+    }
+
+    /* MOBILE RESPONSIVE */
+    @@media (max-width: 768px) {
+        .main-content {
+            margin-left: 0;
+            padding: 20px;
+        }
+
+        .top-bar {
+            top: 15px;
+            margin-bottom: 20px;
+        }
+    }
+</style>

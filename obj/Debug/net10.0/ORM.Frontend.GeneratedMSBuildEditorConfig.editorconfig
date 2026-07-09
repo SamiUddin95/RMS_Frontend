@@ -1,0 +1,145 @@
+is_global = true
+build_property.EnableAotAnalyzer = 
+build_property.EnableSingleFileAnalyzer = 
+build_property.EnableTrimAnalyzer = false
+build_property.IncludeAllContentForSelfExtract = 
+build_property.VerifyReferenceTrimCompatibility = 
+build_property.VerifyReferenceAotCompatibility = 
+build_property.TargetFramework = net10.0
+build_property.TargetFrameworkIdentifier = .NETCoreApp
+build_property.TargetFrameworkVersion = v10.0
+build_property.TargetPlatformMinVersion = 
+build_property.UsingMicrosoftNETSdkWeb = 
+build_property.ProjectTypeGuids = 
+build_property.InvariantGlobalization = false
+build_property.PlatformNeutralAssembly = 
+build_property.EnforceExtendedAnalyzerRules = 
+build_property._SupportedPlatformList = browser
+build_property.RootNamespace = ORM.Frontend
+build_property.RootNamespace = ORM.Frontend
+build_property.ProjectDir = D:\Personal\ORM\RMS\RMS_Frontend\RestaurantManagementFrontend\
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = false
+build_property.RazorLangVersion = 9.0
+build_property.SupportLocalizedComponentNames = 
+build_property.GenerateRazorMetadataSourceChecksumAttributes = 
+build_property.MSBuildProjectDirectory = D:\Personal\ORM\RMS\RMS_Frontend\RestaurantManagementFrontend
+build_property._RazorSourceGeneratorDebug = 
+build_property.EffectiveAnalysisLevelStyle = 10.0
+build_property.EnableCodeStyleSeverity = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/App.razor]
+build_metadata.AdditionalFiles.TargetPath = QXBwLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Layout/ActiveOrderWidget.razor]
+build_metadata.AdditionalFiles.TargetPath = TGF5b3V0XEFjdGl2ZU9yZGVyV2lkZ2V0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Layout/AdminLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = TGF5b3V0XEFkbWluTGF5b3V0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/Dashboard.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cRGFzaGJvYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/Login.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cTG9naW4ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/MenuManagement.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cTWVudU1hbmFnZW1lbnQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/OrderTracking.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cT3JkZXJUcmFja2luZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/Reports.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cUmVwb3J0cy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/ReviewDashboard.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cUmV2aWV3RGFzaGJvYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/Settings.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cU2V0dGluZ3MucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/TableManagement.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cVGFibGVNYW5hZ2VtZW50LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Admin/UserManagement.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQWRtaW5cVXNlck1hbmFnZW1lbnQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Cart.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQ2FydC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Chef/ChefLogin.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQ2hlZlxDaGVmTG9naW4ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Chef/ChefOrderDetails.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQ2hlZlxDaGVmT3JkZXJEZXRhaWxzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Chef/OrdersQueue.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcQ2hlZlxPcmRlcnNRdWV1ZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Home.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcSG9tZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/ItemDetails.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcSXRlbURldGFpbHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Menu.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcTWVudS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/MyOrders.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcTXlPcmRlcnMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/NotFound.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcTm90Rm91bmQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/OrderTracking.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcT3JkZXJUcmFja2luZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/ReviewPage.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcUmV2aWV3UGFnZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Waiter/ReadyOrders.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcV2FpdGVyXFJlYWR5T3JkZXJzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Waiter/WaiterLogin.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcV2FpdGVyXFdhaXRlckxvZ2luLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Pages/Waiter/WaiterOrderDetails.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcV2FpdGVyXFdhaXRlck9yZGVyRGV0YWlscy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/_Imports.razor]
+build_metadata.AdditionalFiles.TargetPath = X0ltcG9ydHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Layout/MainLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = TGF5b3V0XE1haW5MYXlvdXQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = b-3aeqaa8ytg
+
+[D:/Personal/ORM/RMS/RMS_Frontend/RestaurantManagementFrontend/Layout/NavMenu.razor]
+build_metadata.AdditionalFiles.TargetPath = TGF5b3V0XE5hdk1lbnUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = b-q7csqfnawf

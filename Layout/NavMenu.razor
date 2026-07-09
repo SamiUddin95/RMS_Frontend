@@ -1,0 +1,383 @@
+@using ORM.Frontend.Services
+@inject RestaurantSettingsService RestaurantSettingsService
+@implements IDisposable
+
+<div class="sidebar-overlay @OverlayCssClass" @onclick="ToggleNavMenu"></div>
+
+<div class="restaurant-sidebar @NavMenuCssClass">
+    <div class="sidebar-header">
+        <button class="menu-toggle" @onclick="ToggleNavMenu">
+            <span class="hamburger-line"></span>
+            <span class="hamburger-line"></span>
+            <span class="hamburger-line"></span>
+        </button>
+    </div>
+
+    <div class="sidebar-content">
+        <div class="brand-section">
+            <div class="brand-logo">
+                <div class="logo-circle">
+                    <span class="logo-emoji">???</span>
+                </div>
+            </div>
+            <h1 class="brand-name">@RestaurantSettingsService.Name</h1>
+            <p class="brand-tagline">Delicious Moments</p>
+        </div>
+
+        <nav class="main-nav">
+            <div class="nav-section">
+                <NavLink class="nav-item" href="" Match="NavLinkMatch.All">
+                    <div class="nav-item-icon">??</div>
+                    <span class="nav-item-text">Home</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+                
+                <NavLink class="nav-item" href="menu">
+                    <div class="nav-item-icon">??</div>
+                    <span class="nav-item-text">Our Menu</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+                
+                <NavLink class="nav-item" href="cart">
+                    <div class="nav-item-icon">??</div>
+                    <span class="nav-item-text">My Cart</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+            </div>
+
+            <div class="nav-divider">
+                <span class="divider-text">Staff Portal</span>
+            </div>
+
+            <div class="nav-section staff-section">
+                <NavLink class="nav-item staff-item" href="chef/login">
+                    <div class="nav-item-icon">?????</div>
+                    <span class="nav-item-text">Chef Access</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+                
+                <NavLink class="nav-item staff-item" href="waiter/login">
+                    <div class="nav-item-icon">???</div>
+                    <span class="nav-item-text">Waiter Access</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+
+                <NavLink class="nav-item staff-item" href="admin/login">
+                    <div class="nav-item-icon">??</div>
+                    <span class="nav-item-text">Admin Login</span>
+                    <div class="nav-item-arrow">?</div>
+                </NavLink>
+            </div>
+        </nav>
+    </div>
+</div>
+
+<style>
+    .restaurant-sidebar {
+        width: 280px;
+        height: 100vh;
+        position: fixed;
+        top: 0;
+        left: 0;
+        border-radius: 0;
+        padding: 25px 20px;
+        background: rgba(20, 20, 20, 0.95);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(255,255,255,0.1);
+        box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.3s ease;
+        z-index: 1000;
+        overflow-y: auto;
+    }
+
+    .sidebar-header {
+        display: none;
+    }
+
+    /* brand */
+    .brand-section {
+        text-align: center;
+        margin-bottom: 30px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .brand-logo {
+        margin-bottom: 15px;
+    }
+
+    .logo-circle {
+        width: 90px;
+        height: 90px;
+        margin: 0 auto;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 38px;
+        box-shadow: 0 10px 30px rgba(40, 167, 69,0.5);
+        transition: all 0.3s ease;
+    }
+
+        .logo-circle:hover {
+            transform: scale(1.08) rotate(5deg);
+            box-shadow: 0 15px 40px rgba(40, 167, 69,0.6);
+        }
+
+    .brand-name {
+        font-size: 26px;
+        font-weight: 800;
+        margin: 15px 0 8px 0;
+        color: white;
+        letter-spacing: 0.5px;
+    }
+
+    .brand-tagline {
+        font-size: 13px;
+        color: rgba(255,255,255,0.6);
+        font-weight: 500;
+    }
+
+    /* nav */
+    .main-nav {
+        flex: 1;
+        overflow-y: auto;
+    }
+
+    .nav-section {
+        margin-bottom: 25px;
+    }
+
+    .nav-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 18px;
+        margin-bottom: 10px;
+        border-radius: 14px;
+        color: rgba(255,255,255,0.75);
+        text-decoration: none;
+        transition: all 0.3s ease;
+        font-weight: 500;
+    }
+
+        /* hover effect */
+        .nav-item:hover {
+            background: rgba(255,255,255,0.08);
+            color: white;
+            transform: translateX(8px);
+        }
+
+        /* active indicator */
+        .nav-item.active::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 4px;
+            height: 60%;
+            border-radius: 0 4px 4px 0;
+            background: #28a745;
+            box-shadow: 0 0 12px rgba(40, 167, 69,0.6);
+        }
+
+        /* active background */
+        .nav-item.active {
+            background: rgba(40, 167, 69,0.15);
+            color: #7ed957;
+        }
+
+    /* icon */
+    .nav-item-icon {
+        font-size: 22px;
+        transition: 0.3s ease;
+        min-width: 24px;
+    }
+
+    /* icon animation */
+    .nav-item:hover .nav-item-icon {
+        transform: scale(1.2);
+    }
+
+    .nav-item.active .nav-item-icon {
+        transform: scale(1.15);
+    }
+
+    /* text */
+    .nav-item-text {
+        flex: 1;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    /* arrow */
+    .nav-item-arrow {
+        opacity: 0;
+        transform: translateX(-8px);
+        transition: 0.3s ease;
+        font-size: 18px;
+    }
+
+    .nav-item:hover .nav-item-arrow,
+    .nav-item.active .nav-item-arrow {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    /* divider */
+    .nav-divider {
+        margin: 25px 0 20px 0;
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .nav-divider::before {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    }
+
+    .nav-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    }
+
+    .divider-text {
+        font-size: 11px;
+        color: rgba(255,255,255,0.5);
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    /* staff section */
+    .staff-section .nav-item {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .staff-section .nav-item:hover {
+        background: rgba(255,255,255,0.08);
+        border-color: rgba(40, 167, 69,0.3);
+    }
+
+    /* footer */
+    .sidebar-footer {
+        text-align: center;
+        font-size: 11px;
+        color: rgba(255,255,255,0.4);
+        padding-top: 20px;
+        border-top: 1px solid rgba(255,255,255,0.1);
+        margin-top: 20px;
+    }
+
+    /* toggle button */
+    .menu-toggle {
+        display: none;
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        z-index: 1200;
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        border: none;
+        padding: 12px 16px;
+        border-radius: 12px;
+        color: white;
+        box-shadow: 0 8px 25px rgba(40, 167, 69,0.5);
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .menu-toggle:hover {
+        transform: scale(1.05);
+        box-shadow: 0 12px 35px rgba(40, 167, 69,0.6);
+    }
+
+    .hamburger-line {
+        display: block;
+        width: 24px;
+        height: 3px;
+        background: #ffffff;
+        margin: 5px 0;
+        border-radius: 2px;
+        transition: all 0.3s ease;
+    }
+
+    /* overlay */
+    .sidebar-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.6);
+        backdrop-filter: blur(4px);
+        z-index: 999;
+    }
+
+    /* tablet */
+    @@media (max-width: 1024px) {
+        .restaurant-sidebar {
+            width: 260px;
+        }
+    }
+
+    /* mobile */
+    @@media (max-width: 768px) {
+        .sidebar-header {
+            display: block;
+        }
+
+        .restaurant-sidebar {
+            transform: translateX(-100%);
+            width: 300px;
+        }
+
+            .restaurant-sidebar.show {
+                transform: translateX(0);
+            }
+
+        .menu-toggle {
+            display: block;
+        }
+
+        .sidebar-overlay.show {
+            display: block;
+        }
+    }
+</style>
+
+@code {
+    private bool collapseNavMenu = true;
+
+    private string? NavMenuCssClass => collapseNavMenu ? "" : "show";
+    private string? OverlayCssClass => collapseNavMenu ? "" : "show";
+
+    protected override void OnInitialized()
+    {
+        RestaurantSettingsService.OnChange += StateHasChanged;
+    }
+
+    private void ToggleNavMenu()
+    {
+        collapseNavMenu = !collapseNavMenu;
+    }
+
+    public void Dispose()
+    {
+        RestaurantSettingsService.OnChange -= StateHasChanged;
+    }
+}

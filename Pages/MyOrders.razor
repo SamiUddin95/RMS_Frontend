@@ -1,0 +1,439 @@
+@page "/my-orders"
+@using ORM.Frontend.Services
+@inject ApiService ApiService
+@inject ActiveOrderService ActiveOrder
+@inject NavigationManager Navigation
+@inject CurrencyService CurrencyService
+
+<PageTitle>My Orders - OrderFlow</PageTitle>
+
+<div class="orders-container">
+    <div class="orders-header">
+        <button class="back-btn" @onclick="GoBack">← Back to Menu</button>
+        <h1>My Orders</h1>
+    </div>
+
+    <div class="table-input-section">
+        <div class="form-group">
+            <label>Enter Your Table Number</label>
+            <input type="text" @bind="tableNumber" placeholder="Table number (1-12)" />
+        </div>
+        <button class="search-btn" @onclick="SearchOrders">Search Orders</button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading orders...</div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error">@errorMessage</div>
+    }
+    else if (orders.Any())
+    {
+        <div class="orders-list">
+            @foreach (var order in orders.OrderByDescending(o => o.CreatedAt))
+            {
+                <div class="order-card">
+                    <div class="order-header">
+                        <span class="order-number">Order #@order.OrderNumber</span>
+                        <span class="order-status @GetStatusClass(order.Status)">@order.Status</span>
+                    </div>
+                    <div class="order-details">
+                        <p class="table-info">Table @order.TableNumber</p>
+                        <p class="order-time">@order.CreatedAt.ToString("MMM dd, yyyy - HH:mm")</p>
+                    </div>
+                    <div class="order-footer">
+                        <span class="total-amount">@CurrencyService.FormatCurrency(order.TotalAmount)</span>
+                        <div class="order-actions">
+                            @if (CanCancelOrder(order.Status))
+                            {
+                                <button class="cancel-btn" @onclick="() => CancelOrder(order.Id)" @onclick:stopPropagation>Cancel</button>
+                            }
+                            <button class="view-details-btn" @onclick="() => ViewOrderStatus(order.Id)">View Status →</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else if (hasSearched)
+    {
+        <div class="no-orders">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="21" r="1"/>
+                <circle cx="20" cy="21" r="1"/>
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+            </svg>
+            <p>No orders found for this table</p>
+        </div>
+    }
+</div>
+
+@code {
+    private string tableNumber = "";
+    private List<Order> orders = new();
+    private bool loading = false;
+    private bool hasSearched = false;
+    private string? errorMessage;
+
+    private async Task SearchOrders()
+    {
+        if (string.IsNullOrWhiteSpace(tableNumber))
+        {
+            errorMessage = "Please enter a table number";
+            return;
+        }
+
+        loading = true;
+        errorMessage = null;
+        hasSearched = true;
+
+        try
+        {
+            orders = await ApiService.GetOrdersByTableNumberAsync(tableNumber.Trim());
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load orders: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ViewOrderStatus(int orderId)
+    {
+        Navigation.NavigateTo($"/order-status/{orderId}");
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/menu");
+    }
+
+    private string GetStatusClass(OrderStatus status)
+    {
+        return status switch
+        {
+            OrderStatus.Pending => "status-pending",
+            OrderStatus.Accepted => "status-accepted",
+            OrderStatus.Preparing => "status-preparing",
+            OrderStatus.Ready => "status-ready",
+            OrderStatus.Served => "status-served",
+            OrderStatus.Cancelled => "status-cancelled",
+            _ => "status-default"
+        };
+    }
+
+    private bool CanCancelOrder(OrderStatus status)
+    {
+        return status == OrderStatus.Pending || status == OrderStatus.Accepted;
+    }
+
+    private async Task CancelOrder(int orderId)
+    {
+        if (!await ApiService.CancelOrderAsync(orderId))
+        {
+            errorMessage = "Failed to cancel order";
+            return;
+        }
+
+        await ActiveOrder.RemoveActiveOrderAsync(orderId);
+
+        await SearchOrders();
+    }
+}
+
+<style>
+    .orders-container {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 20px;
+        background: linear-gradient(135deg, #f4fff7, #ffffff);
+        min-height: 100vh;
+    }
+
+    .orders-header {
+        background: #ffffff;
+        padding: 20px;
+        border-radius: 16px;
+        margin-bottom: 24px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    .back-btn {
+        background: none;
+        border: none;
+        font-size: 24px;
+        cursor: pointer;
+        color: #28a745;
+        padding: 8px;
+        border-radius: 8px;
+        transition: all 0.3s ease;
+    }
+
+    .back-btn:hover {
+        background: #e6f4ea;
+    }
+
+    .orders-header h1 {
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-size: 28px;
+        font-weight: 900;
+    }
+
+    .table-input-section {
+        background: #ffffff;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 24px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #222;
+    }
+
+    .form-group input {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e6f4ea;
+        border-radius: 10px;
+        font-size: 16px;
+        transition: all 0.3s ease;
+    }
+
+    .form-group input:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .search-btn {
+        width: 100%;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 14px;
+        border-radius: 10px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+    }
+
+    .search-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(40, 167, 69, 0.4);
+    }
+
+    .loading {
+        text-align: center;
+        padding: 60px 20px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .error {
+        background: #fee;
+        color: #c33;
+        padding: 16px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        text-align: center;
+    }
+
+    .orders-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .order-card {
+        background: #ffffff;
+        padding: 20px;
+        border-radius: 16px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: 2px solid #e6f4ea;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    .order-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 25px rgba(40, 167, 69, 0.2);
+        border-color: #28a745;
+    }
+
+    .order-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+
+    .order-number {
+        font-weight: 700;
+        font-size: 18px;
+        color: #222;
+    }
+
+    .order-status {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .status-pending {
+        background: #fff3cd;
+        color: #856404;
+    }
+
+    .status-preparing {
+        background: #cce5ff;
+        color: #004085;
+    }
+
+    .status-ready {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .status-served {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    .status-cancelled {
+        background: #fee;
+        color: #c33;
+    }
+
+    .status-accepted {
+        background: #d1ecf1;
+        color: #0c5460;
+    }
+
+    .order-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .cancel-btn {
+        background: #dc3545;
+        color: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .cancel-btn:hover {
+        background: #c82333;
+        transform: translateY(-2px);
+    }
+
+    .view-details-btn {
+        background: none;
+        border: none;
+        font-weight: 600;
+        color: #28a745;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .view-details-btn:hover {
+        transform: translateX(5px);
+    }
+
+    .order-details {
+        margin-bottom: 12px;
+    }
+
+    .table-info {
+        font-weight: 600;
+        color: #28a745;
+        margin-bottom: 4px;
+    }
+
+    .order-time {
+        font-size: 14px;
+        color: #666;
+    }
+
+    .order-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 12px;
+        border-top: 1px solid #e6f4ea;
+    }
+
+    .total-amount {
+        font-weight: 800;
+        font-size: 20px;
+        color: #28a745;
+    }
+
+    .view-details {
+        font-weight: 600;
+        color: #28a745;
+        transition: all 0.3s ease;
+    }
+
+    .order-card:hover .view-details {
+        transform: translateX(5px);
+    }
+
+    .no-orders {
+        text-align: center;
+        padding: 60px 20px;
+        color: #666;
+    }
+
+    .no-orders svg {
+        width: 80px;
+        height: 80px;
+        margin-bottom: 20px;
+        color: #28a745;
+    }
+
+    .no-orders p {
+        font-size: 18px;
+        font-weight: 600;
+    }
+
+    @@media (max-width: 768px) {
+        .orders-container {
+            padding: 16px;
+        }
+
+        .orders-header h1 {
+            font-size: 22px;
+        }
+    }
+</style>

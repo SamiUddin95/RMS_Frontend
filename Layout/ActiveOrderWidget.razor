@@ -1,0 +1,271 @@
+@inject ActiveOrderService ActiveOrder
+@inject OrderNotificationService Notification
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (ActiveOrder.HasActiveOrder)
+{
+    <div id="active-order-widget" class="active-order-widget">
+        <span class="drag-handle" title="Drag me">⠿</span>
+        <div class="widget-header" @onclick="OnWidgetClick">
+            <div class="widget-icon">
+                <span class="pulse-ring"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3c-.6.6-.2 1.7.7 1.7H17"/>
+                    <circle cx="9" cy="20" r="1"/>
+                    <circle cx="17" cy="20" r="1"/>
+                </svg>
+            </div>
+            <span class="widget-label">Active Orders (@ActiveOrder.ActiveOrderCount)</span>
+        </div>
+        <div class="widget-orders">
+            @foreach (var order in ActiveOrder.ActiveOrders)
+            {
+                <button type="button" class="widget-order-row @GetStatusClass(order.Status)" @onclick="() => OnOrderClick(order.OrderId)">
+                    <span class="order-number">Order #@order.OrderNumber</span>
+                    <span class="order-status-label">@GetStatusLabel(order.Status)</span>
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private bool _draggableBound;
+
+    protected override void OnInitialized()
+    {
+        ActiveOrder.OnChange += OnActiveOrderChanged;
+        Notification.OrderStatusChanged += OnStatusChanged;
+        Notification.OrderUpdated += OnStatusChanged;
+        Notification.OrderCancelled += OnCancelled;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ActiveOrder.LoadAsync();
+            try
+            {
+                await Notification.StartAsync("http://localhost:5236/hubs/order");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Widget SignalR failed: {ex.Message}");
+            }
+        }
+
+        if (ActiveOrder.HasActiveOrder && !_draggableBound)
+        {
+            _draggableBound = true;
+            await JS.InvokeVoidAsync("activeOrderWidget.makeDraggable", "active-order-widget");
+        }
+        else if (!ActiveOrder.HasActiveOrder)
+        {
+            _draggableBound = false;
+        }
+    }
+
+    private async void OnStatusChanged(int orderId, OrderStatus status, string orderNumber)
+    {
+        await ActiveOrder.UpdateStatusAsync(orderId, status);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void OnCancelled(int orderId)
+    {
+        await ActiveOrder.RemoveActiveOrderAsync(orderId);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnActiveOrderChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnWidgetClick()
+    {
+        // Navigation removed - widget header click does nothing
+        // Individual orders can still be clicked to go to order-status page
+    }
+
+    private void OnOrderClick(int orderId)
+    {
+        Navigation.NavigateTo($"/order-status/{orderId}");
+    }
+
+    private string GetStatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "Placed",
+        OrderStatus.Accepted => "Accepted",
+        OrderStatus.Preparing => "Preparing",
+        OrderStatus.Ready => "Ready!",
+        _ => "Active"
+    };
+
+    private string GetStatusClass(OrderStatus status) => status switch
+    {
+        OrderStatus.Ready => "ready",
+        OrderStatus.Preparing => "preparing",
+        _ => "active"
+    };
+
+    public void Dispose()
+    {
+        ActiveOrder.OnChange -= OnActiveOrderChanged;
+        Notification.OrderStatusChanged -= OnStatusChanged;
+        Notification.OrderUpdated -= OnStatusChanged;
+        Notification.OrderCancelled -= OnCancelled;
+    }
+}
+
+<style>
+    .active-order-widget {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 18px 12px 14px;
+        border-radius: 50px;
+        background: linear-gradient(135deg, #1e7e34, #28a745);
+        color: white;
+        box-shadow: 0 10px 30px rgba(40, 167, 69, 0.45);
+        user-select: none;
+        touch-action: none;
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+        animation: widget-in 0.4s ease;
+    }
+
+    .active-order-widget:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 16px 40px rgba(40, 167, 69, 0.55);
+    }
+
+    .drag-handle {
+        font-size: 18px;
+        line-height: 1;
+        opacity: 0.7;
+        cursor: grab;
+    }
+
+    .active-order-widget:active .drag-handle {
+        cursor: grabbing;
+    }
+
+    .widget-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+        cursor: default;
+    }
+
+    .widget-icon {
+        position: relative;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .widget-icon svg {
+        width: 22px;
+        height: 22px;
+        color: white;
+        z-index: 1;
+    }
+
+    .pulse-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.35);
+        animation: pulse-ring 1.8s ease-out infinite;
+    }
+
+    .widget-icon.ready .pulse-ring {
+        background: rgba(253, 224, 71, 0.6);
+    }
+
+    .widget-label {
+        font-size: 14px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .widget-orders {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .widget-order-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 6px 10px;
+        border: none;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.15);
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.2s ease;
+    }
+
+    .widget-order-row:hover {
+        background: rgba(255, 255, 255, 0.25);
+    }
+
+    .widget-order-row.ready {
+        background: rgba(253, 224, 71, 0.3);
+    }
+
+    .widget-order-row.preparing {
+        background: rgba(56, 189, 248, 0.25);
+    }
+
+    .order-number {
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .order-status-label {
+        font-size: 11px;
+        font-weight: 700;
+        opacity: 0.95;
+        white-space: nowrap;
+    }
+
+    @@keyframes pulse-ring {
+        0% { transform: scale(1); opacity: 0.7; }
+        70% { transform: scale(1.6); opacity: 0; }
+        100% { transform: scale(1.6); opacity: 0; }
+    }
+
+    @@keyframes widget-in {
+        from { transform: translateY(40px) scale(0.8); opacity: 0; }
+        to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    @@media (max-width: 768px) {
+        .active-order-widget {
+            right: 16px;
+            bottom: 16px;
+            padding: 10px 14px 10px 12px;
+        }
+
+        .widget-label { font-size: 13px; }
+        .widget-order-row { padding: 5px 8px; }
+    }
+</style>

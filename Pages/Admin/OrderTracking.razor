@@ -1,0 +1,563 @@
+@page "/admin/order-tracking"
+@layout AdminLayout
+@using ORM.Frontend.Services
+@inject IHttpClientFactory HttpClientFactory
+@inject CurrencyService CurrencyService
+
+<PageTitle>Order Tracking - Admin</PageTitle>
+
+<div class="order-tracking-container">
+    <div class="page-header">
+        <h1>Order Tracking</h1>
+        <p>Monitor and track all orders</p>
+    </div>
+
+    <div class="filter-section">
+        <div class="filter-group">
+            <label>Date Filter:</label>
+            <input type="date" @bind="selectedDate" @oninput="OnDateFilterChanged" class="date-input" />
+        </div>
+        <div class="filter-group">
+            <label>Status:</label>
+            <select @bind="selectedStatus" @bind:after="OnFilterChanged" class="status-select">
+                <option value="">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Preparing">Preparing</option>
+                <option value="Ready">Ready</option>
+                <option value="Served">Served</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+        </div>
+        <button class="refresh-btn" @onclick="LoadOrders">
+            <span>🔄</span> Refresh
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading-state">
+            <div class="spinner"></div>
+            <p>Loading orders...</p>
+        </div>
+    }
+    else if (orders != null && orders.Count > 0)
+    {
+        <div class="orders-grid">
+            @foreach (var order in orders)
+            {
+                <div class="order-card @GetStatusClass(order.Status)">
+                    <div class="order-card-header">
+                        <div class="order-number">Order #@order.OrderNumber</div>
+                        <div class="order-status-badge">@GetStatusLabel(order.Status)</div>
+                    </div>
+                    
+                    <div class="order-card-body">
+                        <div class="order-info">
+                            <div class="info-item">
+                                <span class="label">Customer:</span>
+                                <span class="value">@order.CustomerName</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(order.TableNumber))
+                            {
+                                <div class="info-item">
+                                    <span class="label">Table:</span>
+                                    <span class="value">@order.TableNumber</span>
+                                </div>
+                            }
+                            <div class="info-item">
+                                <span class="label">Time:</span>
+                                <span class="value">@order.CreatedAt.ToLocalTime().ToString("hh:mm tt")</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">Items:</span>
+                                <span class="value">@order.OrderItems.Count items</span>
+                            </div>
+                        </div>
+
+                        <div class="order-items-preview">
+                            @foreach (var item in order.OrderItems.Take(3))
+                            {
+                                <div class="item-preview">
+                                    <span class="item-quantity">@item.Quantity×</span>
+                                    <span class="item-name">@item.MenuItemName</span>
+                                </div>
+                            }
+                            @if (order.OrderItems.Count > 3)
+                            {
+                                <div class="more-items">+@(order.OrderItems.Count - 3) more</div>
+                            }
+                        </div>
+
+                        <div class="order-total">
+                            <span class="total-label">Total:</span>
+                            <span class="total-amount">@CurrencyService.FormatCurrency(order.GrandTotal)</span>
+                        </div>
+                    </div>
+
+                    <div class="order-card-footer">
+                        <button class="view-details-btn" @onclick="() => ViewOrderDetails(order.Id)">
+                            View Details
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <h3>No orders found</h3>
+            <p>No orders match the current filter criteria</p>
+        </div>
+    }
+</div>
+
+@code {
+    private List<OrderDto>? orders;
+    private bool loading = true;
+    private DateTime selectedDate;
+    private string selectedStatus = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        selectedDate = DateTime.Today;
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        loading = true;
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var dateStr = selectedDate.ToString("yyyy-MM-dd");
+            var query = $"api/orders/date/{dateStr}";
+            
+            if (!string.IsNullOrEmpty(selectedStatus))
+            {
+                query += $"?status={selectedStatus}";
+            }
+
+            Console.WriteLine($"Fetching orders from: {query}");
+            var response = await http.GetAsync(query);
+            Console.WriteLine($"Response status: {response.StatusCode}");
+            
+            if (response.IsSuccessStatusCode)
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Response content: {content}");
+                orders = await response.Content.ReadFromJsonAsync<List<OrderDto>>();
+                Console.WriteLine($"Orders count: {orders?.Count ?? 0}");
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Error response: {errorContent}");
+                orders = new List<OrderDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading orders: {ex.Message}");
+            Console.WriteLine($"Stack trace: {ex.StackTrace}");
+            orders = new List<OrderDto>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnDateFilterChanged()
+    {
+        await LoadOrders();
+    }
+
+    private async Task OnFilterChanged()
+    {
+        await LoadOrders();
+    }
+
+    private void ViewOrderDetails(int orderId)
+    {
+        // Navigate to order details page or show modal
+        // For now, navigate to the customer-facing order status page
+        // You may want to create an admin-specific order details page
+    }
+
+    private string GetStatusClass(int status)
+    {
+        return status switch
+        {
+            0 => "status-pending",    // Pending
+            1 => "status-accepted",  // Accepted
+            2 => "status-preparing", // Preparing
+            3 => "status-ready",     // Ready
+            4 => "status-served",    // Served
+            5 => "status-completed", // Completed
+            6 => "status-cancelled", // Cancelled
+            _ => ""
+        };
+    }
+
+    private string GetStatusLabel(int status)
+    {
+        return status switch
+        {
+            0 => "Pending",
+            1 => "Accepted",
+            2 => "Preparing",
+            3 => "Ready",
+            4 => "Served",
+            5 => "Completed",
+            6 => "Cancelled",
+            _ => "Unknown"
+        };
+    }
+
+    public class OrderDto
+    {
+        public int Id { get; set; }
+        public string OrderNumber { get; set; } = string.Empty;
+        public string CustomerName { get; set; } = string.Empty;
+        public string? CustomerPhone { get; set; }
+        public string TableNumber { get; set; } = string.Empty;
+        public int Status { get; set; }
+        public bool IsPriority { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal TaxAmount { get; set; }
+        public decimal GrandTotal { get; set; }
+        public string? SpecialInstructions { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? AcceptedAt { get; set; }
+        public DateTime? PreparingAt { get; set; }
+        public DateTime? ReadyAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public int? AcceptedByUserId { get; set; }
+        public string? AcceptedByUserName { get; set; }
+        public int MinutesAgo { get; set; }
+        public List<OrderItemDto> OrderItems { get; set; } = new();
+    }
+
+    public class OrderItemDto
+    {
+        public int Id { get; set; }
+        public int MenuItemId { get; set; }
+        public string MenuItemName { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal TotalPrice { get; set; }
+        public string? SpecialInstructions { get; set; }
+    }
+}
+
+<style>
+    .order-tracking-container {
+        padding: 0;
+    }
+
+    .page-header {
+        margin-bottom: 30px;
+    }
+
+    .page-header h1 {
+        font-size: 32px;
+        font-weight: 800;
+        margin: 0 0 8px 0;
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .page-header p {
+        color: #6b7280;
+        margin: 0;
+        font-size: 16px;
+    }
+
+    .filter-section {
+        display: flex;
+        gap: 20px;
+        align-items: flex-end;
+        margin-bottom: 30px;
+        padding: 20px;
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .filter-group label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #374151;
+    }
+
+    .date-input,
+    .status-select {
+        padding: 10px 14px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+        background: #ffffff;
+    }
+
+    .date-input:focus,
+    .status-select:focus {
+        outline: none;
+        border-color: #1e7e34;
+        box-shadow: 0 0 0 3px rgba(184, 134, 63, 0.1);
+    }
+
+    .status-select {
+        min-width: 150px;
+    }
+
+    .refresh-btn {
+        padding: 10px 20px;
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .refresh-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(184, 134, 63, 0.3);
+    }
+
+    .loading-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 60px 20px;
+        color: #6b7280;
+    }
+
+    .spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #e6f4ea;
+        border-top-color: #1e7e34;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 16px;
+    }
+
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .orders-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        gap: 20px;
+    }
+
+    .order-card {
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        overflow: hidden;
+        transition: all 0.3s ease;
+        border: 2px solid transparent;
+    }
+
+    .order-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .order-card.status-pending { border-color: #f59e0b; }
+    .order-card.status-accepted { border-color: #3b82f6; }
+    .order-card.status-preparing { border-color: #8b5cf6; }
+    .order-card.status-ready { border-color: #eab308; }
+    .order-card.status-served { border-color: #28a745; }
+    .order-card.status-completed { border-color: #1e7e34; }
+    .order-card.status-cancelled { border-color: #ef4444; }
+
+    .order-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+        background: linear-gradient(135deg, #f8f9fa, #f8f9fa);
+        border-bottom: 1px solid #e6f4ea;
+    }
+
+    .order-number {
+        font-size: 16px;
+        font-weight: 700;
+        color: #1f2937;
+    }
+
+    .order-status-badge {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .order-card.status-pending .order-status-badge { background: #fef3c7; color: #92400e; }
+    .order-card.status-accepted .order-status-badge { background: #dbeafe; color: #1e40af; }
+    .order-card.status-preparing .order-status-badge { background: #ede9fe; color: #5b21b6; }
+    .order-card.status-ready .order-status-badge { background: #fef9c3; color: #854d0e; }
+    .order-card.status-served .order-status-badge { background: #dcfce7; color: #166534; }
+    .order-card.status-completed .order-status-badge { background: #d1fae5; color: #065f46; }
+    .order-card.status-cancelled .order-status-badge { background: #fee2e2; color: #991b1b; }
+
+    .order-card-body {
+        padding: 20px;
+    }
+
+    .order-info {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .info-item {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+    }
+
+    .info-item .label {
+        color: #6b7280;
+    }
+
+    .info-item .value {
+        color: #1f2937;
+        font-weight: 600;
+    }
+
+    .order-items-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 16px;
+        padding: 12px;
+        background: #f8f9fa;
+        border-radius: 8px;
+    }
+
+    .item-preview {
+        display: flex;
+        gap: 8px;
+        font-size: 13px;
+    }
+
+    .item-quantity {
+        color: #1e7e34;
+        font-weight: 700;
+    }
+
+    .item-name {
+        color: #374151;
+    }
+
+    .more-items {
+        font-size: 12px;
+        color: #6b7280;
+        font-style: italic;
+    }
+
+    .order-total {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 12px;
+        border-top: 2px solid #e6f4ea;
+    }
+
+    .total-label {
+        font-size: 14px;
+        color: #6b7280;
+        font-weight: 600;
+    }
+
+    .total-amount {
+        font-size: 18px;
+        font-weight: 800;
+        color: #1e7e34;
+    }
+
+    .order-card-footer {
+        padding: 12px 20px;
+        border-top: 1px solid #e6f4ea;
+    }
+
+    .view-details-btn {
+        width: 100%;
+        padding: 10px;
+        background: linear-gradient(135deg, #1e7e34, #7ed957);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .view-details-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(184, 134, 63, 0.3);
+    }
+
+    .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 80px 20px;
+        color: #6b7280;
+    }
+
+    .empty-icon {
+        font-size: 64px;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    .empty-state h3 {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+        color: #374151;
+    }
+
+    .empty-state p {
+        font-size: 14px;
+        margin: 0;
+    }
+
+    @@media (max-width: 768px) {
+        .filter-section {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .orders-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>

@@ -1,0 +1,439 @@
+@page "/chef/orders"
+@inject ChefApiService ChefApi
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<PageTitle>Orders Queue - Chef</PageTitle>
+
+@if (!AuthState.IsChef)
+{
+    <div class="unauthorized">
+        <h2>Access Denied</h2>
+        <p>Please <a href="/chef/login">login</a> as a chef to view this page.</p>
+    </div>
+    return;
+}
+
+<div class="queue-container">
+    <div class="queue-header">
+        <h1>Orders Queue</h1>
+        <div class="chef-info">
+            <span>👨‍🍳 @AuthState.CurrentUser?.FullName</span>
+            <button @onclick="Logout" class="logout-btn">Logout</button>
+        </div>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading orders...</div>
+    }
+    else if (!orders.Any())
+    {
+        <div class="no-orders">
+            <div class="no-orders-icon">📋</div>
+            <h2>No Pending Orders</h2>
+            <p>All caught up! New orders will appear here.</p>
+        </div>
+    }
+    else
+    {
+        <div class="orders-grid">
+            @foreach (var order in orders)
+            {
+                <div class="order-card @(order.IsPriority ? "urgent" : "") @GetStatusClass(order.Status)">
+                    @if (order.IsPriority)
+                    {
+                        <div class="urgent-badge">URGENT</div>
+                    }
+                    
+                    <div class="order-header">
+                        <h3>Table @order.TableNumber</h3>
+                        <span class="time-badge @GetTimeBadgeClass(order.MinutesAgo)">
+                            Placed: @order.MinutesAgo min ago
+                        </span>
+                    </div>
+
+                    <div class="order-items">
+                        <strong>Items:</strong>
+                        @foreach (var item in order.OrderItems)
+                        {
+                            <div class="item-row">
+                                <span>@item.MenuItemName</span>
+                                <span class="quantity">@item.Quantity×</span>
+                            </div>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(order.SpecialInstructions))
+                    {
+                        <div class="special-instructions">
+                            <strong>Special Instructions:</strong>
+                            <p>@order.SpecialInstructions</p>
+                        </div>
+                    }
+
+                    <div class="order-actions">
+                        @if (order.Status == OrderStatus.Pending)
+                        {
+                            <button @onclick="() => AcceptOrder(order.Id)" class="btn-accept">
+                                Accept Order
+                            </button>
+                        }
+                        else if (order.Status == OrderStatus.Accepted)
+                        {
+                            <button @onclick="() => StartPreparing(order.Id)" class="btn-preparing">
+                                Start Preparing
+                            </button>
+                        }
+                        else if (order.Status == OrderStatus.Preparing)
+                        {
+                            <button @onclick="() => MarkReady(order.Id)" class="btn-ready">
+                                Mark as Ready
+                            </button>
+                        }
+                        
+                        <button @onclick="() => ViewDetails(order.Id)" class="btn-details">
+                            View Details
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    .queue-container {
+        min-height: 100vh;
+        background: linear-gradient(135deg, #f4fff7, #ffffff);
+        padding: 20px;
+    }
+
+    .queue-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(20px);
+        padding: 24px;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+        margin-bottom: 30px;
+    }
+
+    .queue-header h1 {
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-weight: 900;
+        font-size: 32px;
+    }
+
+    .chef-info {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .logout-btn {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 14px;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.3);
+        font-weight: 700;
+        transition: all 0.3s;
+    }
+
+    .logout-btn:hover {
+        transform: translateY(-2px) scale(1.02);
+        box-shadow: 0 10px 25px rgba(40, 167, 69, 0.4);
+    }
+
+    .loading, .no-orders {
+        text-align: center;
+        padding: 60px 20px;
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(20px);
+        border-radius: 20px;
+        border: 2px solid #e6f4ea;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    }
+
+    .no-orders-icon {
+        font-size: 64px;
+        margin-bottom: 16px;
+    }
+
+    .orders-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        gap: 20px;
+    }
+
+    .order-card {
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(12px);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+        border: 1px solid #e6f4ea;
+    }
+
+    .order-card.urgent {
+        background: rgba(255, 245, 245, 0.9);
+        border: 2px solid #fc8181;
+    }
+
+    .order-card.new-order {
+        border: 2px solid #f6ad55;
+    }
+
+    .urgent-badge {
+        position: absolute;
+        top: 14px;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
+    }
+
+    .order-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+
+    .order-header h3 {
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-weight: 800;
+    }
+
+    .time-badge {
+        background: #ffffff;
+        padding: 6px 14px;
+        border-radius: 14px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #666;
+        border: 1px solid #d4edda;
+    }
+
+    .status-badge.Pending {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border-color: #28a745;
+    }
+
+    .order-items {
+        margin-bottom: 16px;
+    }
+
+    .item-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 0;
+        border-bottom: 1px solid #e6f4ea;
+    }
+
+    .quantity {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-weight: 800;
+    }
+
+    .special-instructions {
+        background: #ffffff;
+        padding: 14px;
+        border-radius: 12px;
+        margin-bottom: 18px;
+        font-size: 14px;
+        border: 1px solid #e6f4ea;
+        color: #666;
+    }
+
+    .order-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .order-actions button {
+        flex: 1;
+        min-width: 120px;
+        padding: 12px;
+        border: none;
+        border-radius: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .btn-accept {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        box-shadow: 0 6px 16px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-accept:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(40, 167, 69, 0.4);
+    }
+
+    .btn-preparing {
+        background: linear-gradient(135deg, #ffc107, #ffb300);
+        color: white;
+        box-shadow: 0 6px 16px rgba(255, 193, 7, 0.3);
+    }
+
+    .btn-preparing:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(255, 193, 7, 0.4);
+    }
+
+    .btn-ready {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        box-shadow: 0 6px 16px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-ready:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(40, 167, 69, 0.4);
+    }
+
+    .btn-details {
+        background: #ffffff;
+        color: #28a745;
+        border: 2px solid #28a745;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+    }
+
+    .btn-details:hover {
+        transform: translateY(-2px);
+        background: #f4fff7;
+        box-shadow: 0 6px 16px rgba(40, 167, 69, 0.2);
+    }
+
+    .unauthorized {
+        text-align: center;
+        padding: 60px 20px;
+    }
+</style>
+
+@code {
+    private List<Order> orders = new();
+    private bool loading = true;
+    private System.Threading.Timer? refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsChef)
+        {
+            return;
+        }
+
+        await LoadOrders();
+        
+        refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadOrders();
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task LoadOrders()
+    {
+        try
+        {
+            orders = await ChefApi.GetPendingOrdersAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading orders: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task AcceptOrder(int orderId)
+    {
+        var result = await ChefApi.AcceptOrderAsync(orderId, AuthState.CurrentUser!.Id);
+        if (result != null)
+        {
+            await LoadOrders();
+        }
+    }
+
+    private async Task StartPreparing(int orderId)
+    {
+        var result = await ChefApi.StartPreparingAsync(orderId);
+        if (result != null)
+        {
+            await LoadOrders();
+        }
+    }
+
+    private async Task MarkReady(int orderId)
+    {
+        var result = await ChefApi.MarkAsReadyAsync(orderId);
+        if (result != null)
+        {
+            await LoadOrders();
+        }
+    }
+
+    private void ViewDetails(int orderId)
+    {
+        Navigation.NavigateTo($"/chef/order/{orderId}");
+    }
+
+    private void Logout()
+    {
+        AuthState.Logout();
+        Navigation.NavigateTo("/chef/login");
+    }
+
+    private string GetStatusClass(OrderStatus status)
+    {
+        return status switch
+        {
+            OrderStatus.Pending => "new-order",
+            _ => ""
+        };
+    }
+
+    private string GetTimeBadgeClass(int minutes)
+    {
+        return minutes > 15 ? "urgent-time" : "";
+    }
+
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+    }
+}

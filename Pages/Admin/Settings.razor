@@ -1,0 +1,433 @@
+@page "/admin/settings"
+@layout AdminLayout
+@using ORM.Frontend.Services
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpClientFactory
+@inject CurrencyService CurrencyService
+@inject RestaurantSettingsService RestaurantSettingsService
+
+<PageTitle>Settings - OrderFlow</PageTitle>
+
+<div class="settings-container">
+    <div class="page-header">
+        <h1>Settings</h1>
+    </div>
+
+    <div class="settings-grid">
+        <div class="settings-section">
+            <h2>Restaurant Information</h2>
+            <div class="form-group">
+                <label>Restaurant Name</label>
+                <input type="text" @bind="restaurantName" placeholder="Enter restaurant name" />
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea @bind="restaurantDescription" placeholder="Enter restaurant description" rows="3"></textarea>
+            </div>
+            <button class="save-btn" @onclick="SaveRestaurantSettings">@restaurantSaveButtonText</button>
+        </div>
+
+        <div class="settings-section">
+            <h2>Business Hours</h2>
+            <div class="form-group">
+                <label>Opening Time</label>
+                <input type="time" value="09:00" />
+            </div>
+            <div class="form-group">
+                <label>Closing Time</label>
+                <input type="time" value="22:00" />
+            </div>
+            <div class="form-group">
+                <label>Days Closed</label>
+                <div class="checkbox-group">
+                    <label><input type="checkbox" /> Sunday</label>
+                    <label><input type="checkbox" /> Monday</label>
+                    <label><input type="checkbox" /> Tuesday</label>
+                    <label><input type="checkbox" /> Wednesday</label>
+                    <label><input type="checkbox" /> Thursday</label>
+                    <label><input type="checkbox" /> Friday</label>
+                    <label><input type="checkbox" /> Saturday</label>
+                </div>
+            </div>
+            <button class="save-btn">Save Changes</button>
+        </div>
+
+        <div class="settings-section">
+            <h2>Payment Settings</h2>
+            <div class="form-group">
+                <label>Tax Rate (%)</label>
+                <input type="number" step="0.1" @bind="taxRatePercent" placeholder="Enter tax rate" />
+            </div>
+            <div class="form-group">
+                <label>Currency</label>
+                @if (currencies != null)
+                {
+                    <select @bind="selectedCurrencyId">
+                        @foreach (var currency in currencies)
+                        {
+                            <option value="@currency.Id">@currency.Code (@currency.Symbol) - @currency.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <select disabled>
+                        <option>Loading currencies...</option>
+                    </select>
+                }
+            </div>
+            <button class="save-btn" @onclick="SaveCurrencyAndTaxSettings">@saveButtonText</button>
+        </div>
+
+        <div class="settings-section">
+            <h2>Notification Settings</h2>
+            <div class="form-group">
+                <label>Email Notifications</label>
+                <div class="toggle-group">
+                    <label><input type="checkbox" checked /> New Orders</label>
+                    <label><input type="checkbox" checked /> Order Ready</label>
+                    <label><input type="checkbox" /> Daily Summary</label>
+                </div>
+            </div>
+            <button class="save-btn">Save Changes</button>
+        </div>
+
+        <div class="settings-section">
+            <h2>System Information</h2>
+            <div class="info-row">
+                <span class="info-label">Version:</span>
+                <span class="info-value">1.0.0</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Last Updated:</span>
+                <span class="info-value">May 1, 2026</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Environment:</span>
+                <span class="info-value">Production</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<CurrencyDto>? currencies;
+    private int selectedCurrencyId = 1;
+    private string saveButtonText = "Save Changes";
+    private string restaurantName = "OrderFlow";
+    private string restaurantDescription = string.Empty;
+    private decimal taxRatePercent = 10;
+    private string restaurantSaveButtonText = "Save Changes";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCurrencies();
+        await LoadDefaultCurrency();
+        await LoadRestaurantSettings();
+    }
+
+    private async Task LoadRestaurantSettings()
+    {
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var response = await http.GetAsync("api/settings/restaurant");
+            if (response.IsSuccessStatusCode)
+            {
+                var settings = await response.Content.ReadFromJsonAsync<RestaurantSettingsDto>();
+                if (settings != null)
+                {
+                    restaurantName = settings.Name;
+                    restaurantDescription = settings.Description;
+                    taxRatePercent = settings.TaxRatePercent;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading restaurant settings: {ex.Message}");
+        }
+    }
+
+    private async Task SaveRestaurantSettings()
+    {
+        restaurantSaveButtonText = "Saving...";
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var payload = new RestaurantSettingsDto
+            {
+                Name = restaurantName,
+                Description = restaurantDescription,
+                TaxRatePercent = taxRatePercent
+            };
+            var response = await http.PostAsJsonAsync("api/settings/restaurant", payload);
+            if (response.IsSuccessStatusCode)
+            {
+                RestaurantSettingsService.SetSettings(restaurantName, restaurantDescription, taxRatePercent);
+                restaurantSaveButtonText = "Saved!";
+            }
+            else
+            {
+                restaurantSaveButtonText = "Error - Try Again";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving restaurant settings: {ex.Message}");
+            restaurantSaveButtonText = "Error - Try Again";
+        }
+        finally
+        {
+            await Task.Delay(2000);
+            restaurantSaveButtonText = "Save Changes";
+        }
+    }
+
+    private async Task LoadCurrencies()
+    {
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var response = await http.GetAsync("api/settings/currencies");
+            if (response.IsSuccessStatusCode)
+            {
+                currencies = await response.Content.ReadFromJsonAsync<List<CurrencyDto>>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading currencies: {ex.Message}");
+        }
+    }
+
+    private async Task LoadDefaultCurrency()
+    {
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var response = await http.GetAsync("api/settings/currency/default");
+            if (response.IsSuccessStatusCode)
+            {
+                var currency = await response.Content.ReadFromJsonAsync<CurrencyDto>();
+                if (currency != null)
+                {
+                    selectedCurrencyId = currency.Id;
+                    CurrencyService.SetCurrency(currency.Symbol, currency.Code, currency.Name);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading default currency: {ex.Message}");
+        }
+    }
+
+    private async Task SaveCurrencyAndTaxSettings()
+    {
+        saveButtonText = "Saving...";
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var response = await http.PostAsJsonAsync("api/settings/currency/set-default", new { CurrencyId = selectedCurrencyId });
+            var taxResponse = await http.PostAsJsonAsync("api/settings/restaurant", new RestaurantSettingsDto
+            {
+                Name = restaurantName,
+                Description = restaurantDescription,
+                TaxRatePercent = taxRatePercent
+            });
+
+            if (response.IsSuccessStatusCode && taxResponse.IsSuccessStatusCode)
+            {
+                var currency = await response.Content.ReadFromJsonAsync<CurrencyDto>();
+                if (currency != null)
+                {
+                    CurrencyService.SetCurrency(currency.Symbol, currency.Code, currency.Name);
+                }
+                RestaurantSettingsService.SetSettings(restaurantName, restaurantDescription, taxRatePercent);
+                saveButtonText = "Saved!";
+                await Task.Delay(2000);
+                saveButtonText = "Save Changes";
+            }
+            else
+            {
+                saveButtonText = "Error - Try Again";
+                await Task.Delay(2000);
+                saveButtonText = "Save Changes";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving currency: {ex.Message}");
+            saveButtonText = "Error - Try Again";
+            await Task.Delay(2000);
+            saveButtonText = "Save Changes";
+        }
+    }
+
+    public class RestaurantSettingsDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal TaxRatePercent { get; set; }
+    }
+
+    public class CurrencyDto
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Symbol { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public bool IsDefault { get; set; }
+    }
+}
+
+<style>
+    .settings-container {
+        max-width: 1400px;
+    }
+
+    .page-header {
+        margin-bottom: 32px;
+    }
+
+    .page-header h1 {
+        font-size: 36px;
+        font-weight: 900;
+        margin: 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 24px;
+    }
+
+    .settings-section {
+        background: #ffffff;
+        padding: 28px;
+        border-radius: 16px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+    }
+
+    .settings-section h2 {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0 0 24px 0;
+        color: #222;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #222;
+        font-size: 14px;
+    }
+
+    .form-group input,
+    .form-group textarea,
+    .form-group select {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 15px;
+        transition: all 0.3s ease;
+    }
+
+    .form-group input:focus,
+    .form-group textarea:focus,
+    .form-group select:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .checkbox-group,
+    .toggle-group {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .checkbox-group label,
+    .toggle-group label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+        color: #666;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    .checkbox-group input,
+    .toggle-group input {
+        width: auto;
+    }
+
+    .save-btn {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3);
+    }
+
+    .save-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(40, 167, 69, 0.4);
+    }
+
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 0;
+        border-bottom: 1px solid #e6f4ea;
+    }
+
+    .info-row:last-child {
+        border-bottom: none;
+    }
+
+    .info-label {
+        font-weight: 600;
+        color: #666;
+    }
+
+    .info-value {
+        font-weight: 500;
+        color: #222;
+    }
+
+    @@media (max-width: 1024px) {
+        .settings-grid {
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+        }
+    }
+
+    @@media (max-width: 768px) {
+        .settings-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .settings-section {
+            padding: 20px;
+        }
+    }
+</style>

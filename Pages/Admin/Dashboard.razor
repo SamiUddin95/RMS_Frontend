@@ -1,0 +1,558 @@
+@page "/admin/dashboard"
+@layout AdminLayout
+@using ORM.Frontend.Services
+@inject IHttpClientFactory HttpClientFactory
+@inject CurrencyService CurrencyService
+
+<PageTitle>Admin Dashboard - OrderFlow</PageTitle>
+
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h1>Dashboard</h1>
+        <p class="dashboard-subtitle">Overview of your restaurant operations</p>
+    </div>
+
+    <!-- Date Filters -->
+    <div class="date-filters">
+        <div class="filter-group">
+            <label>From Date:</label>
+            <input type="date" @bind="fromDate" @oninput="OnDateFilterChanged" class="date-input" />
+        </div>
+        <div class="filter-group">
+            <label>To Date:</label>
+            <input type="date" @bind="toDate" @oninput="OnDateFilterChanged" class="date-input" />
+        </div>
+        <button class="refresh-btn" @onclick="LoadDashboardData">
+            <span>🔄</span> Refresh
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading dashboard data...</div>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="error-message">@errorMessage</div>
+    }
+    else if (stats != null)
+    {
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-primary">📦</div>
+                <div class="stat-content">
+                    <div class="stat-value">@stats.TotalOrders</div>
+                    <div class="stat-label">Total Orders</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-success">💰</div>
+                <div class="stat-content">
+                    <div class="stat-value">@CurrencyService.FormatCurrency(stats.TotalRevenue)</div>
+                    <div class="stat-label">Total Revenue</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-warning">⏳</div>
+                <div class="stat-content">
+                    <div class="stat-value">@stats.ActiveOrders</div>
+                    <div class="stat-label">Active Orders</div>
+                    <div class="stat-sub">Pending + Preparing</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-info">🍽️</div>
+                <div class="stat-content">
+                    <div class="stat-value">@stats.TotalMenuItems</div>
+                    <div class="stat-label">Menu Items</div>
+                    <div class="stat-sub">@stats.TotalTables Tables</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Order Status Breakdown -->
+        <div class="section">
+            <h2>Order Status Breakdown</h2>
+            <div class="status-grid">
+                <div class="status-card status-pending">
+                    <div class="status-count">@stats.PendingOrders</div>
+                    <div class="status-label">Pending</div>
+                </div>
+                <div class="status-card status-preparing">
+                    <div class="status-count">@stats.PreparingOrders</div>
+                    <div class="status-label">Preparing</div>
+                </div>
+                <div class="status-card status-ready">
+                    <div class="status-count">@stats.ReadyOrders</div>
+                    <div class="status-label">Ready</div>
+                </div>
+                <div class="status-card status-served">
+                    <div class="status-count">@stats.ServedOrders</div>
+                    <div class="status-label">Served</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Orders -->
+        @if (recentOrders != null && recentOrders.Any())
+        {
+            <div class="section">
+                <h2>Recent Orders</h2>
+                <div class="orders-table">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Order #</th>
+                                <th>Customer</th>
+                                <th>Table</th>
+                                <th>Status</th>
+                                <th>Amount</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in recentOrders)
+                            {
+                                <tr>
+                                    <td>@order.OrderNumber</td>
+                                    <td>@order.CustomerName</td>
+                                    <td>@order.TableNumber</td>
+                                    <td><span class="status-badge @GetStatusClass(order.Status)">@order.Status</span></td>
+                                    <td>@CurrencyService.FormatCurrency(order.TotalAmount)</td>
+                                    <td>@order.CreatedAt.ToString("HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private DashboardStats? stats;
+    private List<RecentOrder>? recentOrders;
+    private bool loading = true;
+    private string? errorMessage;
+    private DateTime fromDate;
+    private DateTime toDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        fromDate = DateTime.Today;
+        toDate = DateTime.Today;
+        try
+        {
+            await LoadDashboardData();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadDashboardData()
+    {
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var fromStr = fromDate.ToString("yyyy-MM-dd");
+            var toStr = toDate.ToString("yyyy-MM-dd");
+            
+            stats = await http.GetFromJsonAsync<DashboardStats>($"api/admin/dashboard/stats?fromDate={fromStr}&toDate={toStr}");
+            recentOrders = await http.GetFromJsonAsync<List<RecentOrder>>($"api/admin/orders/recent?fromDate={fromStr}&toDate={toStr}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load dashboard data: {ex.Message}";
+        }
+    }
+
+    private async Task OnDateFilterChanged()
+    {
+        loading = true;
+        await LoadDashboardData();
+        loading = false;
+    }
+
+    private string GetStatusClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "pending" => "status-pending",
+            "preparing" => "status-preparing",
+            "ready" => "status-ready",
+            "served" => "status-served",
+            _ => "status-default"
+        };
+    }
+
+    public class DashboardStats
+    {
+        public int TotalOrders { get; set; }
+        public int TodayOrders { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal TodayRevenue { get; set; }
+        public int ActiveOrders { get; set; }
+        public int TotalMenuItems { get; set; }
+        public int TotalTables { get; set; }
+        public int TotalUsers { get; set; }
+        public int PendingOrders { get; set; }
+        public int PreparingOrders { get; set; }
+        public int ReadyOrders { get; set; }
+        public int ServedOrders { get; set; }
+    }
+
+    public class RecentOrder
+    {
+        public int Id { get; set; }
+        public string OrderNumber { get; set; } = string.Empty;
+        public string CustomerName { get; set; } = string.Empty;
+        public string TableNumber { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public decimal TotalAmount { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public int ItemCount { get; set; }
+    }
+}
+
+<style>
+    .dashboard-container {
+        max-width: 1400px;
+    }
+
+    .dashboard-header {
+        margin-bottom: 32px;
+    }
+
+    .dashboard-header h1 {
+        font-size: 36px;
+        font-weight: 900;
+        margin: 0 0 8px 0;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .dashboard-subtitle {
+        font-size: 16px;
+        color: #666;
+        margin: 0;
+    }
+
+    .date-filters {
+        display: flex;
+        gap: 20px;
+        align-items: flex-end;
+        margin-bottom: 32px;
+        padding: 20px;
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+    }
+
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .filter-group label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #666;
+    }
+
+    .date-input {
+        padding: 10px 14px;
+        border: 2px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+        background: #ffffff;
+    }
+
+    .date-input:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .refresh-btn {
+        padding: 10px 20px;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .refresh-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
+    }
+
+    .loading {
+        text-align: center;
+        padding: 60px 20px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .error-message {
+        background: #fee;
+        color: #c33;
+        padding: 16px 20px;
+        border-radius: 12px;
+        margin-bottom: 24px;
+        font-size: 15px;
+        border: 1px solid #fcc;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 24px;
+        margin-bottom: 32px;
+    }
+
+    .stat-card {
+        background: #ffffff;
+        padding: 24px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+        transition: all 0.3s ease;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 25px rgba(40, 167, 69, 0.2);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+    }
+
+    .stat-icon-primary {
+        background: linear-gradient(135deg, #28a745, #7ed957);
+    }
+
+    .stat-icon-success {
+        background: linear-gradient(135deg, #ffc107, #ffca28);
+    }
+
+    .stat-icon-warning {
+        background: linear-gradient(135deg, #ff6b6b, #ff8787);
+    }
+
+    .stat-icon-info {
+        background: linear-gradient(135deg, #4facfe, #00f2fe);
+    }
+
+    .stat-content {
+        flex: 1;
+    }
+
+    .stat-value {
+        font-size: 32px;
+        font-weight: 800;
+        color: #222;
+        margin-bottom: 4px;
+    }
+
+    .stat-label {
+        font-size: 14px;
+        color: #666;
+        font-weight: 600;
+        margin-bottom: 4px;
+    }
+
+    .stat-sub {
+        font-size: 12px;
+        color: #888;
+    }
+
+    .section {
+        background: #ffffff;
+        padding: 28px;
+        border-radius: 16px;
+        margin-bottom: 24px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border: 2px solid #e6f4ea;
+    }
+
+    .section h2 {
+        font-size: 24px;
+        font-weight: 700;
+        margin: 0 0 24px 0;
+        color: #222;
+    }
+
+    .status-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 20px;
+    }
+
+    .status-card {
+        padding: 24px;
+        border-radius: 12px;
+        text-align: center;
+        transition: all 0.3s ease;
+    }
+
+    .status-card:hover {
+        transform: translateY(-4px);
+    }
+
+    .status-pending {
+        background: #fff3cd;
+        border: 2px solid #ffeaa7;
+    }
+
+    .status-preparing {
+        background: #cce5ff;
+        border: 2px solid #b8daff;
+    }
+
+    .status-ready {
+        background: #d4edda;
+        border: 2px solid #c3e6cb;
+    }
+
+    .status-served {
+        background: #e6f4ea;
+        border: 2px solid #d4edda;
+    }
+
+    .status-count {
+        font-size: 36px;
+        font-weight: 800;
+        margin-bottom: 8px;
+    }
+
+    .status-pending .status-count,
+    .status-pending .status-label {
+        color: #856404;
+    }
+
+    .status-preparing .status-count,
+    .status-preparing .status-label {
+        color: #004085;
+    }
+
+    .status-ready .status-count,
+    .status-ready .status-label {
+        color: #155724;
+    }
+
+    .status-served .status-count,
+    .status-served .status-label {
+        color: #28a745;
+    }
+
+    .status-label {
+        font-size: 14px;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    .orders-table {
+        overflow-x: auto;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th {
+        text-align: left;
+        padding: 14px;
+        font-weight: 600;
+        color: #666;
+        border-bottom: 2px solid #e6f4ea;
+        font-size: 14px;
+    }
+
+    td {
+        padding: 14px;
+        border-bottom: 1px solid #e6f4ea;
+        font-size: 15px;
+    }
+
+    tr:hover {
+        background: #f4fff7;
+    }
+
+    .status-badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .status-badge.status-pending {
+        background: #fff3cd;
+        color: #856404;
+    }
+
+    .status-badge.status-preparing {
+        background: #cce5ff;
+        color: #004085;
+    }
+
+    .status-badge.status-ready {
+        background: #d4edda;
+        color: #155724;
+    }
+
+    .status-badge.status-served {
+        background: #e6f4ea;
+        color: #28a745;
+    }
+
+    @@media (max-width: 1024px) {
+        .stats-grid {
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        }
+    }
+
+    @@media (max-width: 768px) {
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .status-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .section {
+            padding: 20px;
+        }
+    }
+</style>

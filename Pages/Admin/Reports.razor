@@ -1,0 +1,872 @@
+@page "/admin/reports"
+@layout AdminLayout
+@using ORM.Frontend.Services
+@using System.Net.Http.Json
+@inject IJSRuntime JS
+@inject IHttpClientFactory HttpClientFactory
+@inject CurrencyService CurrencyService
+
+<PageTitle>Reports - OrderFlow</PageTitle>
+
+<div class="reports-page">
+    <div class="page-header">
+        <div>
+            <h1>Reports</h1>
+            <p class="subtitle">Analytics and insights for your restaurant</p>
+        </div>
+    </div>
+
+    <!-- Filter Section -->
+    <div class="filter-section">
+        <div class="filter-group">
+            <label class="filter-label">Report Type:</label>
+            <select class="filter-select" @bind="selectedReport" @bind:after="OnReportChanged">
+                <option value="sales">Sales Report</option>
+                <option value="orders">Orders Report</option>
+                <option value="menu">Menu Performance</option>
+                <option value="revenue">Revenue Report</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label class="filter-label">From:</label>
+            <input type="date" class="filter-input" @bind="startDate" />
+        </div>
+        <div class="filter-group">
+            <label class="filter-label">To:</label>
+            <input type="date" class="filter-input" @bind="endDate" />
+        </div>
+        <button class="btn-apply" @onclick="LoadReport">Generate Report</button>
+        <button class="btn-export" @onclick="ExportReport">
+            <span>📥</span> Export
+        </button>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading-state">
+            <div class="spinner"></div>
+            <p>Loading report data...</p>
+        </div>
+    }
+
+    @if (selectedReport == "sales" && salesReport != null)
+    {
+        <!-- Sales Report -->
+        <div class="report-section">
+            <h2 class="section-title">Sales Report</h2>
+            
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">💰</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Total Revenue</div>
+                        <div class="kpi-value">@CurrencyService.FormatCurrency(salesReport.TotalRevenue)</div>
+                        <div class="kpi-period">@salesReport.StartDate.ToString("MMM dd") - @salesReport.EndDate.ToString("MMM dd")</div>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📦</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Total Orders</div>
+                        <div class="kpi-value">@salesReport.TotalOrders.ToString("N0")</div>
+                        <div class="kpi-period">@salesReport.ServedOrders served</div>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📊</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Avg Order Value</div>
+                        <div class="kpi-value">@CurrencyService.FormatCurrency(salesReport.AverageOrderValue)</div>
+                        <div class="kpi-period">Per served order</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row -->
+            <div class="charts-row">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3>Daily Sales</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="dailySalesChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hourly Sales -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>Hourly Sales Distribution</h3>
+                </div>
+                <div class="chart-container">
+                    <canvas id="hourlySalesChart"></canvas>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (selectedReport == "orders" && ordersReport != null)
+    {
+        <!-- Orders Report -->
+        <div class="report-section">
+            <h2 class="section-title">Orders Report</h2>
+            
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">📋</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Total Orders</div>
+                        <div class="kpi-value">@ordersReport.TotalOrders.ToString("N0")</div>
+                        <div class="kpi-period">@ordersReport.StartDate.ToString("MMM dd") - @ordersReport.EndDate.ToString("MMM dd")</div>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">⏱️</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Avg Prep Time</div>
+                        <div class="kpi-value">@ordersReport.AveragePreparationTime.ToString("0.0") min</div>
+                        <div class="kpi-period">Per order</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders by Status Chart -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>Orders by Status</h3>
+                </div>
+                <div class="chart-container">
+                    <canvas id="ordersByStatusChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Peak Hours Chart -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>Peak Hours</h3>
+                </div>
+                <div class="chart-container">
+                    <canvas id="peakHoursChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Orders by Table -->
+            <div class="data-card">
+                <div class="card-header">
+                    <h3>🪑 Orders by Table</h3>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>TABLE</th>
+                            <th>ORDERS</th>
+                            <th>REVENUE</th>
+                            <th>AVG ORDER</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var table in ordersReport.OrdersByTable)
+                        {
+                            <tr>
+                                <td>@table.TableNumber</td>
+                                <td>@table.OrderCount.ToString("N0")</td>
+                                <td>@CurrencyService.FormatCurrency(table.TotalRevenue)</td>
+                                <td>@CurrencyService.FormatCurrency(table.AverageOrderValue)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (selectedReport == "menu" && menuReport != null)
+    {
+        <!-- Menu Performance Report -->
+        <div class="report-section">
+            <h2 class="section-title">Menu Performance Report</h2>
+            
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">🍽️</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Total Menu Revenue</div>
+                        <div class="kpi-value">@CurrencyService.FormatCurrency(menuReport.TotalMenuRevenue)</div>
+                        <div class="kpi-period">@menuReport.StartDate.ToString("MMM dd") - @menuReport.EndDate.ToString("MMM dd")</div>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📦</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Items Sold</div>
+                        <div class="kpi-value">@menuReport.TotalItemsSold.ToString("N0")</div>
+                        <div class="kpi-period">Total quantity</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Category Performance Chart -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>Revenue by Category</h3>
+                </div>
+                <div class="chart-container">
+                    <canvas id="categoryRevenueChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Top Items Table -->
+            <div class="data-card">
+                <div class="card-header">
+                    <h3>🍴 Top Performing Items</h3>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>ITEM</th>
+                            <th>QUANTITY SOLD</th>
+                            <th>REVENUE</th>
+                            <th>ORDERS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in menuReport.ItemPerformance.Take(10))
+                        {
+                            <tr>
+                                <td>@item.ItemName</td>
+                                <td>@item.QuantitySold.ToString("N0")</td>
+                                <td>@CurrencyService.FormatCurrency(item.TotalRevenue)</td>
+                                <td>@item.OrderCount.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (selectedReport == "revenue" && revenueReport != null)
+    {
+        <!-- Revenue Report -->
+        <div class="report-section">
+            <h2 class="section-title">Revenue Report</h2>
+            
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">💰</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Total Revenue</div>
+                        <div class="kpi-value">@CurrencyService.FormatCurrency(revenueReport.TotalRevenue)</div>
+                        <div class="kpi-period">Served orders</div>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">⏳</div>
+                    <div class="kpi-content">
+                        <div class="kpi-label">Pending Revenue</div>
+                        <div class="kpi-value">@CurrencyService.FormatCurrency(revenueReport.PendingRevenue)</div>
+                        <div class="kpi-period">Active orders</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monthly Revenue Chart -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>Monthly Revenue Trend</h3>
+                </div>
+                <div class="chart-container">
+                    <canvas id="monthlyRevenueChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Revenue by Status -->
+            <div class="data-card">
+                <div class="card-header">
+                    <h3>📊 Revenue by Order Status</h3>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>STATUS</th>
+                            <th>COUNT</th>
+                            <th>REVENUE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var status in revenueReport.RevenueByStatus)
+                        {
+                            <tr>
+                                <td>@status.Status</td>
+                                <td>@status.Count.ToString("N0")</td>
+                                <td>@CurrencyService.FormatCurrency(status.Revenue)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string selectedReport = "sales";
+    private DateTime? startDate;
+    private DateTime? endDate;
+    private bool loading = false;
+
+    private SalesReportDto? salesReport;
+    private OrdersReportDto? ordersReport;
+    private MenuPerformanceReportDto? menuReport;
+    private RevenueReportDto? revenueReport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SetDefaultDateRange();
+        await LoadReport();
+    }
+
+    private void SetDefaultDateRange()
+    {
+        var today = DateTime.Today;
+        startDate = today.AddDays(-30);
+        endDate = today.AddDays(1);
+    }
+
+    private void OnReportChanged()
+    {
+        // Report type changed, will load when user clicks Generate
+    }
+
+    private async Task LoadReport()
+    {
+        loading = true;
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            
+            switch (selectedReport)
+            {
+                case "sales":
+                    var salesUrl = $"api/reports/sales?startDate={startDate:yyyy-MM-dd}&endDate={endDate:yyyy-MM-dd}";
+                    var salesResponse = await http.GetAsync(salesUrl);
+                    if (salesResponse.IsSuccessStatusCode)
+                    {
+                        salesReport = await salesResponse.Content.ReadFromJsonAsync<SalesReportDto>();
+                    }
+                    break;
+                case "orders":
+                    var ordersUrl = $"api/reports/orders?startDate={startDate:yyyy-MM-dd}&endDate={endDate:yyyy-MM-dd}";
+                    var ordersResponse = await http.GetAsync(ordersUrl);
+                    if (ordersResponse.IsSuccessStatusCode)
+                    {
+                        ordersReport = await ordersResponse.Content.ReadFromJsonAsync<OrdersReportDto>();
+                    }
+                    break;
+                case "menu":
+                    var menuUrl = $"api/reports/menu-performance?startDate={startDate:yyyy-MM-dd}&endDate={endDate:yyyy-MM-dd}";
+                    var menuResponse = await http.GetAsync(menuUrl);
+                    if (menuResponse.IsSuccessStatusCode)
+                    {
+                        menuReport = await menuResponse.Content.ReadFromJsonAsync<MenuPerformanceReportDto>();
+                    }
+                    break;
+                case "revenue":
+                    var revenueUrl = $"api/reports/revenue?startDate={startDate:yyyy-MM-dd}&endDate={endDate:yyyy-MM-dd}";
+                    var revenueResponse = await http.GetAsync(revenueUrl);
+                    if (revenueResponse.IsSuccessStatusCode)
+                    {
+                        revenueReport = await revenueResponse.Content.ReadFromJsonAsync<RevenueReportDto>();
+                    }
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading report: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+
+        // Render charts after data loads
+        await Task.Delay(100);
+        await RenderCharts();
+    }
+
+    private async Task RenderCharts()
+    {
+        try
+        {
+            switch (selectedReport)
+            {
+                case "sales" when salesReport != null:
+                    await RenderSalesCharts();
+                    break;
+                case "orders" when ordersReport != null:
+                    await RenderOrdersCharts();
+                    break;
+                case "menu" when menuReport != null:
+                    await RenderMenuCharts();
+                    break;
+                case "revenue" when revenueReport != null:
+                    await RenderRevenueCharts();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rendering charts: {ex.Message}");
+        }
+    }
+
+    private async Task RenderSalesCharts()
+    {
+        if (salesReport == null) return;
+
+        // Daily Sales Chart
+        var dates = salesReport.DailySales.Select(d => d.Date).ToArray();
+        var revenues = salesReport.DailySales.Select(d => (double)d.Revenue).ToArray();
+        var orders = salesReport.DailySales.Select(d => d.Orders).ToArray();
+        await JS.InvokeVoidAsync("renderDailySalesChart", "dailySalesChart", dates, revenues, orders, CurrencyService.Symbol);
+
+        // Hourly Sales Chart
+        var hours = salesReport.HourlySales.Select(h => $"{h.Hour}:00").ToArray();
+        var hourlyRevenues = salesReport.HourlySales.Select(h => (double)h.Revenue).ToArray();
+        await JS.InvokeVoidAsync("renderHourlySalesChart", "hourlySalesChart", hours, hourlyRevenues, CurrencyService.Symbol);
+    }
+
+    private async Task RenderOrdersCharts()
+    {
+        if (ordersReport == null) return;
+
+        // Orders by Status Chart
+        var statuses = ordersReport.OrdersByStatus.Select(o => o.Status).ToArray();
+        var counts = ordersReport.OrdersByStatus.Select(o => o.Count).ToArray();
+        await JS.InvokeVoidAsync("renderOrdersByStatusChart", "ordersByStatusChart", statuses, counts);
+
+        // Peak Hours Chart
+        var peakHours = ordersReport.PeakHours.Select(p => $"{p.Hour}:00").ToArray();
+        var peakCounts = ordersReport.PeakHours.Select(p => p.OrderCount).ToArray();
+        await JS.InvokeVoidAsync("renderPeakHoursChart", "peakHoursChart", peakHours, peakCounts);
+    }
+
+    private async Task RenderMenuCharts()
+    {
+        if (menuReport == null) return;
+
+        // Category Revenue Chart
+        var categories = menuReport.CategoryPerformance.Select(c => c.Category).ToArray();
+        var categoryRevenues = menuReport.CategoryPerformance.Select(c => (double)c.TotalRevenue).ToArray();
+        await JS.InvokeVoidAsync("renderCategoryRevenueChart", "categoryRevenueChart", categories, categoryRevenues, CurrencyService.Symbol);
+    }
+
+    private async Task RenderRevenueCharts()
+    {
+        if (revenueReport == null) return;
+
+        // Monthly Revenue Chart
+        var months = revenueReport.MonthlyRevenue.Select(m => m.Month).ToArray();
+        var monthlyRevenues = revenueReport.MonthlyRevenue.Select(m => (double)m.Revenue).ToArray();
+        var monthlyOrders = revenueReport.MonthlyRevenue.Select(m => m.Orders).ToArray();
+        await JS.InvokeVoidAsync("renderMonthlyRevenueChart", "monthlyRevenueChart", months, monthlyRevenues, monthlyOrders, CurrencyService.Symbol);
+    }
+
+    private async Task ExportReport()
+    {
+        try
+        {
+            var http = HttpClientFactory.CreateClient("API");
+            var endpoint = selectedReport == "menu" ? "menu-performance" : selectedReport;
+            var url = $"api/reports/{endpoint}/pdf?startDate={startDate:yyyy-MM-dd}&endDate={endDate:yyyy-MM-dd}";
+            var response = await http.GetAsync(url);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var content = await response.Content.ReadAsByteArrayAsync();
+                var fileName = $"{selectedReport}Report_{startDate:yyyyMMdd}_{endDate:yyyyMMdd}.pdf";
+                
+                await JS.InvokeVoidAsync("downloadFile", fileName, content);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error exporting report: {ex.Message}");
+        }
+    }
+
+    // DTOs
+    public class SalesReportDto
+    {
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public int TotalOrders { get; set; }
+        public int ServedOrders { get; set; }
+        public decimal AverageOrderValue { get; set; }
+        public List<DailySalesData> DailySales { get; set; } = new();
+        public List<HourlySalesData> HourlySales { get; set; } = new();
+    }
+
+    public class DailySalesData
+    {
+        public string Date { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int Orders { get; set; }
+    }
+
+    public class HourlySalesData
+    {
+        public int Hour { get; set; }
+        public decimal Revenue { get; set; }
+        public int Orders { get; set; }
+    }
+
+    public class OrdersReportDto
+    {
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public int TotalOrders { get; set; }
+        public List<OrderStatusData> OrdersByStatus { get; set; } = new();
+        public List<TableOrderData> OrdersByTable { get; set; } = new();
+        public double AveragePreparationTime { get; set; }
+        public List<PeakHourData> PeakHours { get; set; } = new();
+    }
+
+    public class OrderStatusData
+    {
+        public string Status { get; set; } = string.Empty;
+        public int Count { get; set; }
+        public decimal Revenue { get; set; }
+    }
+
+    public class TableOrderData
+    {
+        public string TableNumber { get; set; } = string.Empty;
+        public int OrderCount { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal AverageOrderValue { get; set; }
+    }
+
+    public class PeakHourData
+    {
+        public int Hour { get; set; }
+        public int OrderCount { get; set; }
+    }
+
+    public class MenuPerformanceReportDto
+    {
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public decimal TotalMenuRevenue { get; set; }
+        public int TotalItemsSold { get; set; }
+        public List<MenuItemPerformanceData> ItemPerformance { get; set; } = new();
+        public List<CategoryPerformanceData> CategoryPerformance { get; set; } = new();
+    }
+
+    public class MenuItemPerformanceData
+    {
+        public string ItemName { get; set; } = string.Empty;
+        public int QuantitySold { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public int OrderCount { get; set; }
+    }
+
+    public class CategoryPerformanceData
+    {
+        public string Category { get; set; } = string.Empty;
+        public int QuantitySold { get; set; }
+        public decimal TotalRevenue { get; set; }
+    }
+
+    public class RevenueReportDto
+    {
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal PendingRevenue { get; set; }
+        public List<MonthlyRevenueData> MonthlyRevenue { get; set; } = new();
+        public List<RevenueByStatusData> RevenueByStatus { get; set; } = new();
+    }
+
+    public class MonthlyRevenueData
+    {
+        public string Month { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int Orders { get; set; }
+    }
+
+    public class RevenueByStatusData
+    {
+        public string Status { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int Count { get; set; }
+    }
+}
+
+<style>
+    .reports-page {
+        padding: 0;
+    }
+
+    .page-header {
+        margin-bottom: 24px;
+    }
+
+    .page-header h1 {
+        font-size: 32px;
+        font-weight: 800;
+        color: #1a202c;
+        margin: 0 0 8px 0;
+    }
+
+    .subtitle {
+        font-size: 16px;
+        color: #718096;
+        margin: 0;
+    }
+
+    .filter-section {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px;
+        background: #ffffff;
+        border-radius: 16px;
+        margin-bottom: 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        flex-wrap: wrap;
+    }
+
+    .filter-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .filter-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #4a5568;
+    }
+
+    .filter-select,
+    .filter-input {
+        padding: 8px 12px;
+        border: 1px solid #e6f4ea;
+        border-radius: 8px;
+        font-size: 14px;
+        color: #2d3748;
+        background: #ffffff;
+        min-width: 140px;
+    }
+
+    .filter-select:focus,
+    .filter-input:focus {
+        outline: none;
+        border-color: #28a745;
+        box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+    }
+
+    .btn-apply {
+        padding: 8px 20px;
+        background: linear-gradient(135deg, #28a745, #1e7e34);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .btn-apply:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
+    }
+
+    .btn-export {
+        padding: 8px 16px;
+        border-radius: 8px;
+        border: 1px solid #e6f4ea;
+        background: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .btn-export:hover {
+        background: #f8f9fa;
+    }
+
+    .loading-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 60px 20px;
+        color: #718096;
+    }
+
+    .spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid #e6f4ea;
+        border-top-color: #28a745;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 16px;
+    }
+
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .report-section {
+        margin-bottom: 32px;
+    }
+
+    .section-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a202c;
+        margin: 0 0 24px 0;
+    }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+
+    .kpi-card {
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .kpi-icon {
+        font-size: 40px;
+    }
+
+    .kpi-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #718096;
+        margin-bottom: 4px;
+    }
+
+    .kpi-value {
+        font-size: 28px;
+        font-weight: 800;
+        color: #1a202c;
+        margin-bottom: 4px;
+    }
+
+    .kpi-period {
+        font-size: 12px;
+        color: #a0aec0;
+    }
+
+    .charts-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+
+    .chart-card {
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        margin-bottom: 20px;
+    }
+
+    .chart-header {
+        margin-bottom: 16px;
+    }
+
+    .chart-header h3 {
+        font-size: 18px;
+        font-weight: 700;
+        color: #1a202c;
+        margin: 0;
+    }
+
+    .chart-container {
+        position: relative;
+        height: 300px;
+    }
+
+    .chart-container.donut {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .data-card {
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        margin-bottom: 20px;
+    }
+
+    .card-header {
+        margin-bottom: 16px;
+    }
+
+    .card-header h3 {
+        font-size: 18px;
+        font-weight: 700;
+        color: #1a202c;
+        margin: 0;
+    }
+
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .data-table th {
+        text-align: left;
+        padding: 12px 16px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #718096;
+        text-transform: uppercase;
+        border-bottom: 2px solid #e6f4ea;
+    }
+
+    .data-table td {
+        padding: 14px 16px;
+        font-size: 14px;
+        color: #2d3748;
+        border-bottom: 1px solid #e6f4ea;
+    }
+
+    .data-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .data-table tr:hover {
+        background: #f8f9fa;
+    }
+</style>

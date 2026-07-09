@@ -1,0 +1,429 @@
+@page "/menu"
+@using ORM.Frontend.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject CartService CartService
+@inject CurrencyService CurrencyService
+
+<PageTitle>Menu - OrderFlow</PageTitle>
+
+<div class="menu-container">
+    <div class="menu-header">
+        <h1>Our Menu</h1>
+        <div class="cart-badge" @onclick="GoToCart">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="21" r="1"/>
+                <circle cx="20" cy="21" r="1"/>
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+            </svg>
+            @if (CartService.ItemCount > 0)
+            {
+                <span class="badge">@CartService.ItemCount</span>
+            }
+        </div>
+    </div>
+
+    @if (loading)
+    {
+        <div class="loading">Loading menu...</div>
+    }
+    else if (categories.Any())
+    {
+        <div class="category-filter">
+            <button class="@(selectedCategory == null ? "active" : "")" @onclick="() => FilterByCategory(null)">
+                All
+            </button>
+            @foreach (var category in categories)
+            {
+                <button class="@(selectedCategory == category ? "active" : "")" @onclick="() => FilterByCategory(category)">
+                    @category
+                </button>
+            }
+        </div>
+
+        <div class="menu-grid">
+            @foreach (var item in filteredItems)
+            {
+                <div class="menu-item-card">
+                    <div class="item-image" @onclick="() => ViewDetails(item.Id)">
+                        <img src="@item.ImageUrl" alt="@item.Name" onerror="this.src='https://via.placeholder.com/300x200?text=@item.Name'" />
+                    </div>
+                    <div class="item-details">
+                        <h3 @onclick="() => ViewDetails(item.Id)" class="item-title">@item.Name</h3>
+                        <p class="description">@item.Description</p>
+                        <div class="item-footer">
+                            <div class="item-info">
+                                <span class="price">@CurrencyService.FormatCurrency(item.Price)</span>
+                                <span class="prep-time">⏱ @item.PreparationTimeMinutes min</span>
+                            </div>
+                            <button class="add-to-cart-btn" @onclick="() => AddToCart(item)" @onclick:stopPropagation>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 5v14M5 12h14"/>
+                                </svg>
+                                Add
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Cart Floating Button -->
+<div class="order-status-fab" @onclick="GoToCart">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="9" cy="21" r="1"/>
+        <circle cx="20" cy="21" r="1"/>
+        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+    </svg>
+    @if (CartService.ItemCount > 0)
+    {
+        <span class="fab-badge">@CartService.ItemCount</span>
+    }
+</div>
+
+@code {
+    private List<MenuItem> menuItems = new();
+    private List<MenuItem> filteredItems = new();
+    private List<string> categories = new();
+    private string? selectedCategory;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        CartService.OnChange += StateHasChanged;
+        await LoadMenu();
+    }
+
+    private async Task LoadMenu()
+    {
+        loading = true;
+        menuItems = await ApiService.GetMenuItemsAsync();
+        categories = await ApiService.GetCategoriesAsync();
+        filteredItems = menuItems;
+        loading = false;
+    }
+
+    private void FilterByCategory(string? category)
+    {
+        selectedCategory = category;
+        filteredItems = category == null 
+            ? menuItems 
+            : menuItems.Where(m => m.Category == category).ToList();
+    }
+
+    private void ViewDetails(int itemId)
+    {
+        Navigation.NavigateTo($"/item/{itemId}");
+    }
+
+    private void AddToCart(MenuItem item)
+    {
+        CartService.AddItem(item);
+    }
+
+    private void GoToCart()
+    {
+        Navigation.NavigateTo("/cart");
+    }
+
+    public void Dispose()
+    {
+        CartService.OnChange -= StateHasChanged;
+    }
+}
+
+<style>
+    /* CONTAINER */
+    .menu-container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 25px;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #f4fff7, #ffffff);
+    }
+
+    /* HEADER */
+    .menu-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 35px;
+    }
+
+        .menu-header h1 {
+            font-size: 38px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #28a745, #7ed957);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+    /* CART */
+    .cart-badge {
+        position: relative;
+        cursor: pointer;
+        padding: 14px;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        border-radius: 50%;
+        box-shadow: 0 8px 20px rgba(40, 167, 69, 0.3);
+        transition: 0.3s ease;
+    }
+
+        .cart-badge:hover {
+            transform: scale(1.1);
+            box-shadow: 0 12px 30px rgba(40, 167, 69, 0.4);
+        }
+
+        .cart-badge svg {
+            width: 28px;
+            height: 28px;
+            color: white;
+        }
+
+    .badge {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        background: #ffffff;
+        color: #28a745;
+        border-radius: 50%;
+        width: 26px;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 800;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    }
+
+    /* CATEGORY FILTER */
+    .category-filter {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 30px;
+        flex-wrap: wrap;
+    }
+
+        .category-filter button {
+            padding: 10px 20px;
+            border-radius: 25px;
+            border: 1px solid #d4edda;
+            background: #ffffff;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: #555;
+            transition: all 0.3s ease;
+        }
+
+            .category-filter button.active {
+                background: linear-gradient(135deg, #28a745, #7ed957);
+                color: white;
+                box-shadow: 0 6px 15px rgba(40, 167, 69, 0.3);
+            }
+
+            .category-filter button:hover {
+                transform: translateY(-2px);
+                border-color: #28a745;
+            }
+
+    /* GRID */
+    .menu-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        gap: 25px;
+    }
+
+    /* CARD */
+    .menu-item-card {
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(12px);
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: 1px solid #e6f4ea;
+    }
+
+        .menu-item-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 50px rgba(40, 167, 69, 0.2);
+        }
+
+    /* IMAGE */
+    .item-image {
+        width: 100%;
+        height: 200px;
+        overflow: hidden;
+        background: #f4fff7;
+    }
+
+        .item-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.4s;
+        }
+
+    .menu-item-card:hover img {
+        transform: scale(1.1);
+    }
+
+    /* DETAILS */
+    .item-details {
+        padding: 18px;
+    }
+
+        .item-details h3 {
+            font-size: 18px;
+            margin-bottom: 8px;
+            font-weight: 700;
+            color: #222;
+        }
+
+    .item-title {
+        cursor: pointer;
+        transition: color 0.2s ease;
+    }
+
+        .item-title:hover {
+            color: #28a745;
+        }
+
+    .description {
+        font-size: 13px;
+        color: #777;
+        margin-bottom: 12px;
+        line-height: 1.5;
+    }
+
+    /* FOOTER */
+    .item-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .item-info {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        flex: 1;
+    }
+
+    .price {
+        font-size: 18px;
+        font-weight: 800;
+        color: #28a745;
+    }
+
+    .prep-time {
+        font-size: 11px;
+        color: #888;
+        font-weight: 600;
+    }
+
+    .add-to-cart-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 12px rgba(40, 167, 69, 0.25);
+        white-space: nowrap;
+    }
+
+        .add-to-cart-btn svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        .add-to-cart-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(40, 167, 69, 0.35);
+        }
+
+        .add-to-cart-btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 8px rgba(40, 167, 69, 0.25);
+        }
+
+    /* LOADING */
+    .loading {
+        text-align: center;
+        padding: 40px;
+        font-size: 18px;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    /* ORDER STATUS FAB */
+    .order-status-fab {
+        position: fixed;
+        bottom: 30px;
+        right: 30px;
+        width: 60px;
+        height: 60px;
+        background: linear-gradient(135deg, #28a745, #7ed957);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 8px 25px rgba(40, 167, 69, 0.4);
+        transition: all 0.3s ease;
+        z-index: 1000;
+    }
+
+    .order-status-fab:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow: 0 12px 35px rgba(40, 167, 69, 0.5);
+    }
+
+    .order-status-fab svg {
+        width: 28px;
+        height: 28px;
+        color: white;
+    }
+
+    .fab-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 6px;
+        border-radius: 12px;
+        background: #ffffff;
+        color: #28a745;
+        font-size: 13px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    }
+
+    /* MOBILE */
+    @@media (max-width: 768px) {
+        .menu-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .menu-header h1 {
+            font-size: 28px;
+        }
+    }
+</style>
